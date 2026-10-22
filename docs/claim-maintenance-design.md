@@ -170,12 +170,12 @@ Centralize ownership and trust mutations in claim methods that invalidate stale 
 
 ## Deferred issues
 
-The following existing defects found during review are recorded for later work, not added to this feature's implementation scope:
+The following existing defects were originally deferred from maintenance implementation. Their current status is recorded below:
 
-- **Augment cleanup (review item 4):** `Claim.clearTickedPlayers()` invokes exit callbacks without clearing its tracked list. `SelectiveClaimAugmentBlock.openSettings()` loops over occupants but applies/removes effects on the menu operator instead of each occupant. Shared cleanup/effect-reconciliation repairs are deferred. Maintenance still must clear tracked players on expiration, suppress inactive effects, and validate settings-menu access; calling the existing cleanup helper alone does not satisfy those requirements.
+- **Augment cleanup (review item 4, now fixed):** The follow-up review fixes clear tracked players before exit callbacks and reconcile selective effects for each occupant when permissions, settings, or configuration change. Heaven's Wings also refreshes group membership eligibility during ticking and preserves other qualifying overlapping grants. Regression tests cover settings click packets, repeated cleanup, and re-entry.
 - **Protection consistency (review item 5):** `ClaimUtils.canFluidFlow()` compares source claims against themselves; explosion checks can permit destruction based on one overlapping claim; profile-only Common Protection checks use different overlap permission semantics from player checks; and the Common Protection PvP accumulator starts false and skips evaluation. Repairs and a broader overlap-denial precedence policy are deferred. This feature filters inactive claims without treating these existing defects as resolved.
 
-Unload/re-entry and settings-driven augment reconciliation tests, plus fluid, explosion, profile-only, and PvP overlap tests, may expose these deferred defects. Record those failures explicitly as known limitations. The maintenance-specific expiration, eligibility, inventory, and access checks remain required; do not claim unrestricted augment or overlapping-protection correctness while the deferred issues remain.
+Fluid, explosion, profile-only, and PvP overlap tests may expose the remaining deferred protection defects. Record those failures explicitly as known limitations. The maintenance-specific expiration, eligibility, inventory, and access checks remain required; do not claim unrestricted overlapping-protection correctness while those issues remain.
 
 ## Implementation map
 
@@ -218,7 +218,7 @@ Implement state and serialization first, then ticking and protection, inventory 
 - Verify rule changes preserve stored items and follow the documented pause/resume behavior, including a shorter configured period followed by save/reload without clamping the saved countdown.
 - Run focused automated tests for maintenance transitions and serialization, then `./gradlew build` with JDK 21 and in-game checks on the repository's target Minecraft version.
 
-The feature is complete when payment state survives saves, maintenance participation follows effective protection throughout the integration points, and neither inventory operations nor ownership transitions create item duplication, stale access, or orphaned claims. Report the deferred pre-existing augment and protection defects as known limitations rather than implying they have been fixed by maintenance support.
+The feature is complete when payment state survives saves, maintenance participation follows effective protection throughout the integration points, and neither inventory operations nor ownership transitions create item duplication, stale access, or orphaned claims. Report the remaining deferred protection defects as known limitations rather than implying they have been fixed by maintenance support.
 
 
 ## Implementation and validation notes
@@ -229,7 +229,7 @@ The Fabric GameTest suite covers exact payment boundaries, exemption and migrati
 
 Initial 26.3 validation has been superseded by the requested Minecraft 1.21.1 port. Validation on 2026-10-13: `./gradlew build --offline --no-daemon` with JDK 21 completed successfully, including all 20 required GameTests (19 maintenance/menu/interaction tests plus a test that loads and crafts every survival recipe). `git diff --check` passed, maintenance translation keys were checked, and the production JAR was verified to include the feature classes without the test classes.
 
-The remapped release JAR also passed a production Fabric bootstrap check on Minecraft 1.21.1 with Java 21, using `--initSettings`. This checked the packaged metadata, bundled dependencies, and remapped mixins outside the development environment. Client rendering and live BlueMap/Dynmap integration have not been manually exercised. Automated coverage does not establish correctness of every third-party protection integration or every overlap scenario. The separate [deferred upstream bugfixes](deferred-upstream-bugfixes.md) remain outstanding, including their shared augment reconciliation and protection precedence defects.
+The remapped release JAR also passed a production Fabric bootstrap check on Minecraft 1.21.1 with Java 21, using `--initSettings`. This checked the packaged metadata, bundled dependencies, and remapped mixins outside the development environment. Client rendering and live BlueMap/Dynmap integration have not been manually exercised. Automated coverage does not establish correctness of every third-party protection integration or every overlap scenario. Protection precedence and PvP defects in the separate [deferred upstream bugfixes](deferred-upstream-bugfixes.md) remain outstanding; its augment reconciliation and cleanup findings were subsequently fixed.
 
 
 The 1.21.1 gameplay log exposed recipes left in the newer string-ingredient format during the port. All 23 recipe files now use 1.21.1 item/tag ingredient objects. The recipe test verifies the loaded recipe manager contains every survival anchor, augment, upgrade kit, and goggles recipe and that each recipe matches valid ingredients and produces its intended item. The rebuilt JAR was checked for the corrected resources; the new build log contains no GOML recipe parsing errors.
@@ -242,3 +242,15 @@ Expired claims now reject opening the main menu and maintenance inventory, inclu
 
 
 The main menu info card shows Position, Radius, Time Remaining, and protection status in that order; the maintenance card retains its detailed payment information. All duration displays show minutes and seconds in white followed by the exact tick count in gray parentheses. Countdown labels are gold, and both cards refresh every 20 ticks. The maintenance entry has no repeated lore. Default item tooltips and saved icon names/lore are suppressed on info cards so explicit information supplies the radius once. The live-menu test holds both menus open for the same claim, verifies their displayed counts decrease together without changing the four main rows or losing maintenance details, checks normal-time formatting, partial-second rounding, gray tick counts, non-italic rendered tooltips, and expiration closing both menus. Test profile services now initialize before server startup integrations inspect claims left in the test world.
+
+## Follow-up review fixes
+
+Review items 1, 6, 7, 8, and 9 were fixed on 2026-10-13:
+
+- Augment block entities save their immediate parent and claim origin, mark changed links for saving, and safely handle missing references. Old saves without links recover through the claim's existing saved augment positions, including augments outside the claim boundaries.
+- Claim permission/data changes and configuration reloads reconcile selective effects for each occupant. Heaven's Wings also checks group eligibility during ticking, skips disabled augments, and preserves grants from qualifying claims intersecting the player's bounding box. Cleanup clears tracking before exit callbacks so repeated cleanup is harmless and re-entry works.
+- Minecraft augment/map bounding boxes are derived from the same bounds as spatial protection, removing the extra block at upper faces.
+- Raw configuration validation checks nested types, registered blocks/entities, and complete ordered integer blacklist boxes before Gson deserialization. Tier radii are 1–32767; height multipliers must be positive and produce a height radius no greater than 32767 unless full-world-height protection is enabled. Tiny positive multipliers retain at least one block of height radius. Claim limits and color-source values are also validated. Invalid reloads retain live settings and the submitted file, and invalid whole-file startup input uses the existing exemption fallback.
+- Resolved saved groups rebuild their reverse claim associations. Group collections are read-only; team deletion clears both resolved trust and unresolved saved keys, including claims whose anchor chunks are unloaded.
+
+Validation: the Java 21 offline build passed all 29 required GameTests, including nine new tests in `ClaimRegressionTests`. Those tests cover augment save/load and legacy recovery, orphan references, all bounding-box faces, trust/ownership/configuration flight changes, actual settings click packets and partial overlaps, team membership changes, repeated unload cleanup/re-entry, strict nested configuration and failure preservation, and team deletion after restoring claims. The remapped release JAR passed the production Fabric bootstrap check with `--initSettings`; its contents include the new validation class and exclude test classes. `git diff --check` passed. Client rendering and installed BlueMap/Dynmap integrations remain outside this automated validation.

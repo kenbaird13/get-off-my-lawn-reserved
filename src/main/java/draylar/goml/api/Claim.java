@@ -139,7 +139,8 @@ public class Claim {
     }
 
     public void trust(PlayerGroup group) {
-        if (getGroups().add(group)) {
+        if (resolveGroups().add(group)) {
+            trustedGroupKeys.remove(group.getKey());
             group.addClaim(this);
             accessChanged();
         }
@@ -150,11 +151,25 @@ public class Claim {
     }
 
     public void untrust(PlayerGroup group) {
-        if (getGroups().remove(group)) {
+        boolean changed = trustedGroupKeys.remove(group.getKey());
+        if (resolveGroups().remove(group)) {
             group.removeClaim(this);
-            trustedGroupKeys.remove(group.getKey());
-            accessChanged();
+            changed = true;
         }
+        if (changed) accessChanged();
+    }
+
+    public void untrust(PlayerGroup.Key key) {
+        boolean changed = trustedGroupKeys.remove(key);
+        var groups = resolveGroups();
+        for (var group : List.copyOf(groups)) {
+            if (Objects.equals(group.getKey(), key)) {
+                groups.remove(group);
+                group.removeClaim(this);
+                changed = true;
+            }
+        }
+        if (changed) accessChanged();
     }
 
     public void untrust(UUID uuid) {
@@ -358,10 +373,15 @@ public class Claim {
     }
 
     public <T> void setData(DataKey<T> key, T data) {
+        var previous = this.customData.get(key);
         if (data != null) {
             this.customData.put((DataKey<Object>) key, data);
         } else {
             this.customData.remove(key);
+        }
+        if (!Objects.equals(previous, data)) {
+            reconcileAugmentEffects();
+            onUpdated();
         }
     }
 
@@ -523,21 +543,30 @@ public class Claim {
     }
 
     private void clearTickedPlayers() {
-        if (!this.previousTickPlayers.isEmpty()) {
+        var players = List.copyOf(this.previousTickPlayers);
+        this.previousTickPlayers.clear();
+        for (var augment : this.augments.values()) {
+            if (augment != null) {
+                for (var player : players) augment.onPlayerExit(this, player);
+            }
+        }
+    }
+
+    public void reconcileAugmentEffects() {
+        if (destroyed || chunksLoadedCount <= 0) return;
+        var level = getWorldInstance(server);
+        if (level == null) return;
+        for (var player : getPlayersIn(server)) {
             for (var augment : this.augments.values()) {
-                if (augment != null) {
-                    // Tick exit behavior
-                    for (var player : this.previousTickPlayers) {
-                        augment.onPlayerExit(this, player);
-                    }
-                }
+                if (augment != null) augment.reconcilePlayer(this, player);
             }
         }
     }
 
     public void addAugment(BlockPos pos, Augment augment) {
         this.augments.put(pos, augment);
-        if (isProtectionActive()) {
+        var level = getWorldInstance(server);
+        if (level != null && isProtectionActive() && augment.isEnabled(this, level)) {
             for (var player : this.previousTickPlayers) augment.onPlayerEnter(this, player);
         }
         onUpdated();
@@ -636,9 +665,14 @@ public class Claim {
     }
 
     public Collection<PlayerGroup> getGroups() {
+        return Collections.unmodifiableSet(resolveGroups());
+    }
+
+    private Set<PlayerGroup> resolveGroups() {
         var g = this.trustedGroups;
         if (g == null) {
             g = new HashSet<>();
+            this.trustedGroups = g;
             var iter = this.trustedGroupKeys.iterator();
 
             while (iter.hasNext()) {
@@ -646,10 +680,10 @@ public class Claim {
                 var group = PlayerGroupProvider.getGroup(this.server, key);
                 if (group != null) {
                     g.add(group);
+                    group.addClaim(this);
                     iter.remove();
                 }
             }
-            this.trustedGroups = g;
         }
 
         return g;
@@ -689,6 +723,7 @@ public class Claim {
 
     private void accessChanged() {
         invalidateMenus();
+        reconcileAugmentEffects();
         onUpdated();
     }
 
@@ -700,8 +735,6 @@ public class Claim {
     public void maintenanceChanged() {
         invalidateMenus();
         clearTickedPlayers();
-        // The shared legacy helper intentionally remains unchanged; maintenance clears its own tracking.
-        previousTickPlayers.clear();
         onUpdated();
     }
 
@@ -709,8 +742,8 @@ public class Claim {
         invalidateMenus(); // Item restrictions and stale settings must also be refreshed.
         if (wasActive != isProtectionActive()) {
             clearTickedPlayers();
-            previousTickPlayers.clear();
         }
+        reconcileAugmentEffects();
         onUpdated();
     }
 
@@ -741,7 +774,7 @@ public class Claim {
         payment.shrink(1);
         player.getInventory().setChanged();
         for (var group : List.copyOf(getGroups())) group.removeClaim(this);
-        getGroups().clear();
+        resolveGroups().clear();
         trustedGroupKeys.clear();
         owners.clear();
         owners.add(player.getUUID());
@@ -764,7 +797,6 @@ public class Claim {
         }
         ClaimEvents.CLAIM_DESTROYED.invoker().onEvent(this);
         this.clearTickedPlayers();
-        previousTickPlayers.clear();
     }
 
     public boolean hasPermission(Collection<UUID> trusted) {

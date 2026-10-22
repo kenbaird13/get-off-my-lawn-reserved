@@ -33,7 +33,7 @@ public class SelectiveClaimAugmentBlock extends ClaimAugmentBlock {
     }
 
     protected boolean canApply(Claim claim, Player player) {
-        if (!claim.isProtectionActive()) return false;
+        if (!isEnabled(claim, player.level())) return false;
         var mode = claim.getData(key);
         return mode == StatusEnum.TargetPlayer.EVERYONE
                 || (mode == StatusEnum.TargetPlayer.TRUSTED && claim.hasPermission(player))
@@ -43,6 +43,12 @@ public class SelectiveClaimAugmentBlock extends ClaimAugmentBlock {
     @Override
     public void onPlayerExit(Claim claim, Player player) {
         this.removeEffect(player);
+    }
+
+    @Override
+    public void reconcilePlayer(Claim claim, Player player) {
+        if (canApply(claim, player)) applyEffect(player);
+        else onPlayerExit(claim, player);
     }
 
     public void applyEffect(Player player) {};
@@ -78,14 +84,6 @@ public class SelectiveClaimAugmentBlock extends ClaimAugmentBlock {
                         PagedGui.playClickSound(player);
                         var mode = currentMode.getNext();
                         claim.setData(key, mode);
-                        for (var p : claim.getPlayersIn(player.level().getServer())) {
-                            if (!claim.isProtectionActive()) continue;
-                            this.removeEffect(player);
-
-                            if (this.canApply(claim, p)) {
-                                this.applyEffect(player);
-                            }
-                        }
                         change.getValue().run();
                     })
             );

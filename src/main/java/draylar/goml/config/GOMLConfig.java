@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class GOMLConfig {
+    public static final int MAX_CLAIM_RADIUS = Short.MAX_VALUE;
     public static final List<String> MAINTENANCE_TIERS = List.of(
             "makeshift", "reinforced", "glistening", "crystal", "emeradic", "withered");
     public Map<String, MaintenanceRule> maintenance = defaultMaintenance();
@@ -165,6 +166,7 @@ public class GOMLConfig {
             for (var field : GOMLConfig.class.getFields()) {
                 if (!Modifier.isStatic(field.getModifiers())) validateValue(field.get(config), field.getName());
             }
+            config.validateGeometry();
             var errors = new ArrayList<String>();
             if (rulesJson != null && !rulesJson.isJsonObject()) {
                 errors.add("maintenance must be an object");
@@ -215,20 +217,36 @@ public class GOMLConfig {
     private static void validateFields(JsonObject root) throws ReflectiveOperationException {
         for (var field : GOMLConfig.class.getFields()) {
             if (Modifier.isStatic(field.getModifiers()) || !root.has(field.getName())) continue;
-            var value = root.get(field.getName());
-            if (value.isJsonNull()) throw new IllegalArgumentException(field.getName() + " cannot be null");
-            var type = field.getType();
-            boolean valid = true;
-            if (type == boolean.class) valid = value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean();
-            else if (type == int.class || type == double.class) {
-                valid = value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber();
-                if (valid && type == int.class) value.getAsBigDecimal().intValueExact();
-                if (valid && type == double.class) valid = Double.isFinite(value.getAsDouble());
-            } else if (type == String.class || type == WrappedText.class) valid = value.isJsonPrimitive() && value.getAsJsonPrimitive().isString();
-            else if (Set.class.isAssignableFrom(type)) valid = value.isJsonArray();
-            else if (Map.class.isAssignableFrom(type)) valid = value.isJsonObject() || value.isJsonArray();
-            if (!valid) throw new IllegalArgumentException(field.getName() + " has an invalid type");
+            ConfigValidation.validate(root.get(field.getName()), field.getGenericType(), field.getName());
         }
+    }
+
+    private void validateGeometry() throws ReflectiveOperationException {
+        if (claimAreaHeightMultiplier <= 0)
+            throw new IllegalArgumentException("claimAreaHeightMultiplier must be greater than zero");
+        for (var tier : MAINTENANCE_TIERS) {
+            var name = tier + "Radius";
+            int radius = GOMLConfig.class.getField(name).getInt(this);
+            if (radius < 1 || radius > MAX_CLAIM_RADIUS)
+                throw new IllegalArgumentException(name + " must be between 1 and " + MAX_CLAIM_RADIUS);
+            int effectiveRadius = makeClaimAreaChunkBound ? (int) (Math.ceil(radius / 16d) * 16 - 8) : radius;
+            if (!claimProtectsFullWorldHeight && heightValue(effectiveRadius) > Short.MAX_VALUE)
+                throw new IllegalArgumentException("claimAreaHeightMultiplier produces a height radius greater than "
+                        + Short.MAX_VALUE + " for " + name);
+        }
+        if (maxClaimsPerPlayer < -1)
+            throw new IllegalArgumentException("maxClaimsPerPlayer must be -1 or a nonnegative integer");
+        if (!"location".equalsIgnoreCase(claimColorSource) && !"player".equalsIgnoreCase(claimColorSource))
+            throw new IllegalArgumentException("claimColorSource must be location or player");
+    }
+
+    private double heightValue(int radius) {
+        double height = radius * claimAreaHeightMultiplier;
+        return makeClaimAreaChunkBound ? Math.ceil(height / 16) * 16 - 8 : height;
+    }
+
+    public int claimHeight(int radius) {
+        return claimProtectsFullWorldHeight ? Short.MAX_VALUE : Math.max(1, (int) heightValue(radius));
     }
 
     private static void validateValue(Object value, String field) {

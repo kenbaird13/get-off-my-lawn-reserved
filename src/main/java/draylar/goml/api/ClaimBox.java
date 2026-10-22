@@ -18,22 +18,21 @@ public record ClaimBox(com.jamieswhiteshirt.rtree3i.Box rtree3iBox, AABB minecra
     }
 
     public ClaimBox(BlockPos origin, int radius, int radiusY, boolean noShift) {
+        this(createBox(origin, radius, radiusY, noShift), origin, radius, radiusY, noShift);
+    }
+
+    private ClaimBox(com.jamieswhiteshirt.rtree3i.Box box, BlockPos origin, int radius, int radiusY, boolean noShift) {
         this(
-                noShift ? createBoxNoShift(origin, radius, radiusY) : createBox(origin, radius, radiusY),
-                AABB.encapsulatingFullBlocks(origin.offset(-radius, -radiusY, -radius), noShift ? origin.offset(radius, radiusY, radius) : origin.offset(radius + 1, radiusY + 1, radius + 1)),
+                box,
+                new AABB(box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2()),
                 origin, radius, radiusY, noShift
         );
     }
 
-    private static com.jamieswhiteshirt.rtree3i.Box createBox(BlockPos origin, int radius, int radiusY) {
+    private static com.jamieswhiteshirt.rtree3i.Box createBox(BlockPos origin, int radius, int radiusY, boolean noShift) {
         BlockPos lower = origin.offset(-radius, -radiusY, -radius);
-        BlockPos upper = origin.offset(radius + 1, radiusY + 1, radius + 1);
-        return com.jamieswhiteshirt.rtree3i.Box.create(lower.getX(), lower.getY(), lower.getZ(), upper.getX(), upper.getY(), upper.getZ());
-    }
-
-    private static com.jamieswhiteshirt.rtree3i.Box createBoxNoShift(BlockPos origin, int radius, int radiusY) {
-        BlockPos lower = origin.offset(-radius, -radiusY, -radius);
-        BlockPos upper = origin.offset(radius, radiusY, radius);
+        int shift = noShift ? 0 : 1;
+        BlockPos upper = origin.offset(radius + shift, radiusY + shift, radius + shift);
         return com.jamieswhiteshirt.rtree3i.Box.create(lower.getX(), lower.getY(), lower.getZ(), upper.getX(), upper.getY(), upper.getZ());
     }
 

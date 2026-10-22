@@ -66,13 +66,15 @@ Add or customize this section in `config/getoffmylawn.json`:
 
 `cost` accepts a registered vanilla or modded item identifier, except air. `period` is a nonnegative integer in minutes; `0` exempts that tier. Admin anchors are always exempt. Missing entries use the defaults above. The config file must contain valid JSON.
 
+Configuration validation also checks nested settings: augment switches must be JSON booleans, interaction whitelists must name registered blocks/entities, and blacklist boxes must contain six integer coordinates with ordered bounds. Tier radii must be between 1 and 32767. `claimAreaHeightMultiplier` must be positive and produce a height radius no greater than 32767 unless full-world-height protection is enabled; very small positive multipliers retain a minimum height radius of one block. `maxClaimsPerPlayer` accepts `-1` (unlimited) or a nonnegative integer, and `claimColorSource` accepts `location` or `player`.
+
 `/goml admin reload` validates the entire candidate before activating it. A failed reload reports the error and preserves both the current settings and the submitted file. At startup, an invalid maintenance tier is exempt; an unreadable or malformed whole file falls back to default non-maintenance settings with every tier exempt. Existing invalid files are not overwritten.
 
 Changing a period preserves the current countdown; changing the item affects the next payment. Exemption pauses saved state and restores effective protection without clearing overdue status. Re-enabling maintenance resumes that state. Claims first created while exempt receive their initial grace interval when enabled, even after a restart.
 
 Both menu info cards refresh every 20 ticks. All durations show normal time followed by the exact tick count in gray, for example `30 min 0 sec (36000 ticks)`. Partial seconds round up in the normal-time countdown. The main card has four rows, in order: Position, Radius, Time Remaining, and protection status. Exempt claims show "Time Remaining: Exempt". The maintenance card shows the anchor tier, payment item, interval, remaining time, and protection status. Text in these menus has no italics. The maintenance entry button has no repeated detail text, and the main card shows the radius once. Claim information and the `goml:claim_status` placeholder report maintenance status. `goml:claim_info` includes status, and its templates can reference `${status}`. Inactive claims are omitted from BlueMap/Dynmap protected-area markers and return when protection resumes.
 
-Stock and timers use the existing Cardinal Components world save, including while anchors are unloaded. Normal saves and restarts retain them; crash recovery uses the last successful save. Existing unrelated augment and overlap-protection defects remain tracked in [Deferred upstream bugfixes](docs/deferred-upstream-bugfixes.md).
+Stock and timers use the existing Cardinal Components world save, including while anchors are unloaded. Normal saves and restarts retain them; crash recovery uses the last successful save. Augment parent links also persist, and old saves with missing links recover from the claim's saved augment positions. Flight updates when ownership, trust, team membership, settings, or augment enablement changes while preserving other qualifying overlapping claims. Remaining protection defects are tracked in [Deferred upstream bugfixes](docs/deferred-upstream-bugfixes.md).
 
 ## Claim upgrades:
 To upgrade your claim, place an Anchor Augment next to the core Claim Anchor. Anchor Augments available include:
@@ -145,7 +147,7 @@ You can find config file in `./config/getoffmylawn.json`. To reload it, just typ
 
 ## Building and testing
 
-Use JDK 21 and run `./gradlew build`. The build includes server-side Fabric GameTests for maintenance payments, save/load, takeover, inventory interactions, stale menus, upgrades, flight expiration, and deferred drops, and all 23 survival crafting recipes. Run `./gradlew runGameTest` to run the game tests separately. Test code lives in `src/gametest` and is not packaged in the production mod. Install the remapped `build/libs/goml-1.22.0+1.21.1.jar`; the file in `build/devlibs` is for development.
+Use JDK 21 and run `./gradlew build`. The build includes server-side Fabric GameTests for maintenance payments, save/load, takeover, inventory interactions, stale menus, upgrades, flight expiration, deferred drops, augment persistence and cleanup, permission/settings reconciliation, matching protection/map bounds, nested configuration validation, restored team trust, and all 23 survival crafting recipes. Run `./gradlew runGameTest` to run the game tests separately. Test code lives in `src/gametest` and is not packaged in the production mod. Install the remapped `build/libs/goml-1.22.0+1.21.1.jar`; the file in `build/devlibs` is for development.
 
 Client presentation and installed BlueMap/Dynmap integrations still need manual gameplay checks. The maintenance design and validation notes are in [the design document](docs/claim-maintenance-design.md).
 

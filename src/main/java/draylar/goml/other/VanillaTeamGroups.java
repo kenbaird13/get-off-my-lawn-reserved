@@ -1,5 +1,6 @@
 package draylar.goml.other;
 
+import draylar.goml.GetOffMyLawn;
 import draylar.goml.api.Claim;
 import draylar.goml.api.group.PlayerGroup;
 import draylar.goml.api.group.PlayerGroupProvider;
@@ -25,11 +26,20 @@ public class VanillaTeamGroups {
     }
 
     public static void onRemove(PlayerTeam team) {
-        var value = TeamGroup.CACHE.get(team);
+        var value = TeamGroup.CACHE.remove(team);
         if (value != null) {
             for (var claim : List.copyOf(value.claims)) {
                 claim.untrust(value);
             }
+        }
+    }
+
+    public static void onRemove(MinecraftServer server, PlayerTeam team) {
+        onRemove(team);
+        var key = new PlayerGroup.Key("minecraft_team", team.getName());
+        // Claims restored from disk may not have resolved their group keys yet.
+        for (var world : server.getAllLevels()) {
+            GetOffMyLawn.CLAIM.get(world).getClaims().values().forEach(claim -> claim.untrust(key));
         }
     }
 

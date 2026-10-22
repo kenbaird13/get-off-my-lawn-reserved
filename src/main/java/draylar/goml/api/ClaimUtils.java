@@ -413,12 +413,10 @@ public class ClaimUtils {
             var chunkPos = SectionPos.of(pos);
 
             radius = (int) ((Math.ceil(radius / 16d) - 1) * 16) + 8;
-            var radiusY = (int) ((Math.ceil((radius * GetOffMyLawn.CONFIG.claimAreaHeightMultiplier) / 16d) - 1) * 16) + 8;
-
-            return new ClaimBox(chunkPos.center(), radius, GetOffMyLawn.CONFIG.claimProtectsFullWorldHeight ? Short.MAX_VALUE : radiusY, true);
+            return new ClaimBox(chunkPos.center(), radius, GetOffMyLawn.CONFIG.claimHeight(radius), true);
         }
 
-        return new ClaimBox(pos, radius, GetOffMyLawn.CONFIG.claimProtectsFullWorldHeight ? Short.MAX_VALUE : (int) (radius * GetOffMyLawn.CONFIG.claimAreaHeightMultiplier));
+        return new ClaimBox(pos, radius, GetOffMyLawn.CONFIG.claimHeight(radius));
     }
 
     public static Pair<Vec3, Direction> getClosestXZBorder(Claim claim, Vec3 curPos) {

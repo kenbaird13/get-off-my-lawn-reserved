@@ -33,6 +33,11 @@ public interface Augment {
 
     }
 
+    /** Refresh an occupant's ongoing effects after permissions, settings, or configuration change. */
+    default void reconcilePlayer(Claim claim, Player player) {
+
+    }
+
     default void onLoaded(Claim claim, BlockPos key) {
 
     }

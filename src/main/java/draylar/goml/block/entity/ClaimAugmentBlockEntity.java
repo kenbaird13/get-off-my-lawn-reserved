@@ -18,6 +18,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import draylar.goml.other.nbt.NbtInput;
+import draylar.goml.other.nbt.NbtOutput;
 
 public class ClaimAugmentBlockEntity extends BlockEntity implements PolymerObject {
 
@@ -42,16 +43,25 @@ public class ClaimAugmentBlockEntity extends BlockEntity implements PolymerObjec
                 if (entity.claimPosition != null) {
                     claims = ClaimUtils.getClaimsWithOrigin(world, entity.claimPosition);
                 } else if (entity.parentPosition != null) {
-                    claims = ClaimUtils.getClaimsAt(world, entity.parentPosition);
+                    claims = ClaimUtils.getClaimsAt(world, entity.parentPosition)
+                            .filter(x -> x.getValue().getAugments().get(pos) == entity.getAugment());
+                }
+
+                // Older saves omitted both links. The world claim record still owns the augment positions.
+                if (entity.claimPosition == null && (claims == null || claims.isEmpty())) {
+                    claims = ClaimUtils.getClaimsInDimension(world)
+                            .filter(x -> x.getValue().getAugments().get(pos) == entity.getAugment());
                 }
 
                 if (claims != null) {
                     if (claims.isNotEmpty()) {
                         entity.claim = claims.collect(Collectors.toList()).get(0).getValue();
                         entity.claimPosition = entity.claim.getOrigin();
+                        if (entity.parentPosition == null) entity.parentPosition = entity.claimPosition;
                         entity.setChanged();
                     } else {
-                        GetOffMyLawn.LOGGER.warn(String.format("An augment at %s tried to locate a parent at %s, but it could not be found!", entity.worldPosition.toString(), entity.claimPosition.toString()));
+                        GetOffMyLawn.LOGGER.warn("An augment at {} could not find its claim at {} (parent {}). Removing it.",
+                                pos, entity.claimPosition, entity.parentPosition);
                         world.destroyBlock(pos, true);
                         return;
                     }
@@ -69,11 +79,21 @@ public class ClaimAugmentBlockEntity extends BlockEntity implements PolymerObjec
     }
 
 
+    @Override
+    protected void saveAdditional(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        var view = new NbtOutput(tag, registries);
+        if (parentPosition != null) view.putLong(PARENT_POSITION_KEY, parentPosition.asLong());
+        if (claimPosition != null) view.putLong(CLAIM_POSITION_KEY, claimPosition.asLong());
+    }
+
+    @Override
     public void loadAdditional(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
         var view = new NbtInput(tag, registries);
+        this.claim = null;
         this.claimPosition = view.getLong(CLAIM_POSITION_KEY).map(BlockPos::of).orElse(null);
 
-        this.parentPosition = BlockPos.of(view.getLongOr(PARENT_POSITION_KEY, 0));
+        this.parentPosition = view.getLong(PARENT_POSITION_KEY).map(BlockPos::of).orElse(null);
 
         if (this.augment == null) {
             if (getBlockState().getBlock() instanceof Augment) {
@@ -95,6 +115,7 @@ public class ClaimAugmentBlockEntity extends BlockEntity implements PolymerObjec
         this.claimPosition = claim.getOrigin();
         this.claim = claim;
         claim.addAugment(this.worldPosition, this.getAugment());
+        setChanged();
     }
 
     public void initialize(Augment augment) {

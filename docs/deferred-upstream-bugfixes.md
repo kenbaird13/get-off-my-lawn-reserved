@@ -4,9 +4,9 @@ These six findings concern existing mod code, independently of the proposed clai
 
 Reviewed on 2026-10-13 against local commit `9915f1492c4eef3dfcee70c1e038af110f297ec0` (`Update to 26.3`), targeting Minecraft `26.3-rc-1`. The configured origin is `kenbaird13/get-off-my-lawn-reserved`; the current state of a separate upstream repository has not been checked. Recheck the intended upstream branch before preparing a PR.
 
-The maintenance working tree was subsequently ported to the intended Minecraft 1.21.1 target. The six deferred issues remain in the port; the locations and excerpts below describe the original review baseline, so method names and line numbers can differ. The supplied upstream repository is [Patbox/get-off-my-lawn-reserved](https://github.com/Patbox/get-off-my-lawn-reserved); its `main` ref matched the reviewed commit when checked during the port.
+The maintenance working tree was subsequently ported to the intended Minecraft 1.21.1 target. All six issues survived the initial port. Follow-up review fixes now address items 5 and 6, with regression coverage in `src/gametest/java/draylar/goml/ClaimRegressionTests.java`; protection issues 1–4 remain deferred. The locations and excerpts below describe the original review baseline, so method names and line numbers can differ. The supplied upstream repository is [Patbox/get-off-my-lawn-reserved](https://github.com/Patbox/get-off-my-lawn-reserved); its `main` ref matched the reviewed commit when checked during the port.
 
-All findings below are confirmed by source inspection. Reproduction scenarios and regression tests are proposed, not executed. In particular, the cleanup finding needs a controlled lifecycle test; it is not a confirmed ordinary-gameplay reproduction. Overlap-policy changes should be explained explicitly to upstream maintainers rather than presented as simple typo fixes.
+All original findings below were confirmed by source inspection. The original reproduction scenarios are retained for reference; the follow-up suite implements settings/overlapping-flight and controlled cleanup/re-entry tests for items 5 and 6. Protection tests for items 1–4 remain proposed. Overlap-policy changes should be explained explicitly to upstream maintainers rather than presented as simple typo fixes.
 
 ## 1. Fluid protection compares source claims against themselves
 
@@ -78,6 +78,8 @@ The corresponding `ClaimUtils` path starts with `new MutableBoolean(true)`. This
 
 ## 5. Augment settings apply effects to the menu operator instead of occupants
 
+**Status: fixed in the 1.21.1 working tree.** Claim data and access changes now reconcile each occupant. Flight removal checks other qualifying claims using the same player bounding-box intersection as augment ticking. Regression tests use actual settings click packets and cover both occupants and partial overlaps.
+
 **Location:** [SelectiveClaimAugmentBlock.java](../src/main/java/draylar/goml/block/SelectiveClaimAugmentBlock.java), `openSettings`, lines 81–85.
 
 The settings callback loops over occupants as `p` and tests `canApply(claim, p)`, but invokes `removeEffect(player)` and `applyEffect(player)` on the player operating the menu. Other occupants are not reconciled. The operator can be granted or denied an effect based on another occupant's eligibility and iteration order.
@@ -89,6 +91,8 @@ Heaven's Wings makes the consequence particularly visible because it grants pers
 **Proposed reproduction/tests:** place Heaven's Wings and keep an owner, trusted visitor, and untrusted visitor inside. Change the target mode between everyone, trusted, and untrusted. Check each occupant's flight immediately, without leaving and re-entering. Verify results do not depend on player iteration order. Repeat with another overlapping claim that independently grants flight: withdrawing eligibility in one claim must not revoke the other claim's grant.
 
 ## 6. Player cleanup invokes exits without clearing tracked players
+
+**Status: fixed in the 1.21.1 working tree.** Cleanup clears tracking before exit callbacks. Regression tests cover repeated unloaded cleanup, re-entry with the same player, an empty augment collection, and destruction after cleanup.
 
 **Location:** [Claim.java](../src/main/java/draylar/goml/api/Claim.java), `clearTickedPlayers`, lines 477–488. Callers include zero-loaded-chunk handling and `destroy`; normal ticking updates the list separately at lines 581–583.
 
