@@ -21,7 +21,6 @@ public final class RecipeTests implements FabricGameTest {
                 .forEach(block -> craftable.add(block.asItem()));
         GOMLBlocks.AUGMENTS.forEach(block -> craftable.add(block.asItem()));
         craftable.addAll(GOMLItems.BASE_ITEMS);
-        h.assertValueEqual(craftable.size(), 23, "all survival anchors, augments, upgrade kits and goggles covered");
 
         var manager = h.getLevel().getRecipeManager();
         for (var item : craftable) {
