@@ -1,6 +1,6 @@
 
 plugins {
-	id 'net.fabricmc.fabric-loom-remap' version '1.15.+'
+	id 'net.fabricmc.fabric-loom' version "$loom_version"
 	id 'maven-publish'
 	id "me.modmuss50.mod-publish-plugin" version "2.2.0"
 
@@ -69,40 +69,68 @@ repositories {
 dependencies {
 	//to change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings loom.officialMojangMappings()
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-	modImplementation include("com.jamieswhiteshirt:rtree-3i-lite-fabric:${project.rtree_version}")
+	implementation include("com.jamieswhiteshirt:rtree-3i-lite-fabric:${project.rtree_version}")
 	// CCA for data
-	modImplementation include("org.ladysnake.cardinal-components-api:cardinal-components-base:${project.cca_version}")
+	implementation include("org.ladysnake.cardinal-components-api:cardinal-components-base:${project.cca_version}")
 
-	modImplementation include("org.ladysnake.cardinal-components-api:cardinal-components-world:${project.cca_version}")
+	implementation include("org.ladysnake.cardinal-components-api:cardinal-components-level:${project.cca_version}")
 
 	// Flight
-	modImplementation include("io.github.ladysnake:PlayerAbilityLib:${pal_version}")
+	implementation include("io.github.ladysnake:PlayerAbilityLib:${pal_version}")
 
 	// Dev testing
-	//modCompileOnly 'curse.maven:BLAST-349938:3838824'
-	//modCompileOnly 'com.github.Ladysnake:BLAST:1.19-SNAPSHOT'
-	//modCompileOnly 'vazkii.botania:Botania:1.18.1-427-FABRIC'
+	//compileOnly 'curse.maven:BLAST-349938:3838824'
+	//compileOnly 'com.github.Ladysnake:BLAST:1.19-SNAPSHOT'
+	//compileOnly 'vazkii.botania:Botania:1.18.1-427-FABRIC'
 
 
-	//modCompileOnly "maven.modrinth:argonauts:${project.argonauts_version}"
-	//modCompileOnly "maven.modrinth:resourceful-lib:${project.reslib_version}"
+	//compileOnly "maven.modrinth:argonauts:${project.argonauts_version}"
+	//compileOnly "maven.modrinth:resourceful-lib:${project.reslib_version}"
 	compileOnly "curse.maven:dynmapforge-59433:5442994"
 
 	// Server side stuff
-	modImplementation "eu.pb4:polymer-core:${project.polymer_version}"
-	modImplementation include("eu.pb4:sgui:${project.sgui_version}")
-	modImplementation include("eu.pb4:placeholder-api:${project.placeholder_version}")
-	modImplementation include("xyz.nucleoid:server-translations-api:${project.stapi_version}")
-	modCompileOnly "me.lucko:fabric-permissions-api:0.3.1"
-	modImplementation include("eu.pb4:common-protection-api:1.0.0")
+	implementation "eu.pb4:polymer-core:${project.polymer_version}"
+	implementation include("eu.pb4:sgui:${project.sgui_version}")
+	implementation include("eu.pb4:placeholder-api:${project.placeholder_version}")
+	implementation include("xyz.nucleoid:server-translations-api:${project.stapi_version}")
+	implementation include("eu.pb4:common-protection-api:${project.common_protection_version}")
 
 	// Webmap integrations
 	compileOnly "us.dynmap:DynmapCoreAPI:${dynmap_version}"
 	compileOnly "de.bluecolored:bluemap-api:${bluemap_version}"
+}
+
+// The harness controls stdin and verifies saves. Only Loom's production command runs in the child JVM.
+sourceSets {
+	dedicatedTest {
+		compileClasspath += configurations.compileClasspath
+	}
+}
+
+abstract class DedicatedServerTest extends net.fabricmc.loom.task.prod.ServerProductionRunTask {
+	@Classpath
+	abstract ConfigurableFileCollection getHarnessClasspath()
+
+	@Override
+	protected void configureCommand(ExecSpec spec) {
+		super.configureCommand(spec)
+		spec.args('-cp', harnessClasspath.asPath, 'draylar.goml.DedicatedServerTest',
+				javaLauncher.get().executablePath.asFile)
+	}
+}
+
+tasks.register('runDedicatedServerTest', DedicatedServerTest) {
+	group = 'verification'
+	description = 'Boot the release JAR twice on a dedicated Fabric server and verify console commands and claim persistence.'
+	runDir.set(layout.buildDirectory.dir('run/dedicatedServerTest'))
+	harnessClasspath.from(sourceSets.dedicatedTest.output, configurations.runtimeClasspath)
+	mods.from(configurations.runtimeClasspath.filter {
+		it.name == "fabric-api-${project.fabric_api_version}.jar" || it.name.startsWith('polymer-')
+	})
+	jvmArgs.add('-Xmx1G')
 }
 
 processResources {
@@ -119,7 +147,7 @@ processResources {
 // see http://yodaconditions.net/blog/fix-for-java-file-encoding-problems-with-gradle.html
 tasks.withType(JavaCompile) {
 	options.encoding = "UTF-8"
-	options.release = 21
+	options.release = 25
 	options.compilerArgs += ["-Xmaxerrs", "1000"]
 }
 
@@ -151,7 +179,7 @@ publishing {
 publishMods {
 	changelog = System.getenv("CHANGELOG")
 	type = project.mod_version.contains("-") ? BETA : STABLE
-	file = remapJar.archiveFile
+	file = jar.archiveFile
 	modLoaders.add("fabric")
 
 	if (System.getenv("CURSEFORGE")) {

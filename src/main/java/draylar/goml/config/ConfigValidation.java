@@ -6,7 +6,7 @@ import com.jamieswhiteshirt.rtree3i.Box;
 import draylar.goml.other.WrappedText;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 
@@ -31,7 +31,7 @@ final class ConfigValidation {
                     && Double.isFinite(value.getAsDouble()), field, "must be a finite number");
         } else if (raw == String.class || raw == WrappedText.class) {
             string(value, field);
-        } else if (raw == ResourceLocation.class) {
+        } else if (raw == Identifier.class) {
             identifier(value, field);
         } else if (Block.class.isAssignableFrom(raw)) {
             registryEntry(value, BuiltInRegistries.BLOCK, field);
@@ -73,8 +73,8 @@ final class ConfigValidation {
         return value.getAsString();
     }
 
-    private static ResourceLocation identifier(JsonElement value, String field) {
-        var id = ResourceLocation.tryParse(string(value, field));
+    private static Identifier identifier(JsonElement value, String field) {
+        var id = Identifier.tryParse(string(value, field));
         require(id != null, field, "must be a valid identifier");
         return id;
     }

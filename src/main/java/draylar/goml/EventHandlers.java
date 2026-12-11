@@ -13,7 +13,7 @@ import draylar.goml.registry.GOMLTags;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.OwnableEntity;
@@ -26,7 +26,7 @@ import static draylar.goml.GetOffMyLawn.id;
 
 @ApiStatus.Internal
 public class EventHandlers {
-    public static final ResourceLocation GOML_PHASE = id("protection");
+    public static final Identifier GOML_PHASE = id("protection");
 
     private EventHandlers() {
         // NO-OP
@@ -61,7 +61,7 @@ public class EventHandlers {
             }
 
             if (GetOffMyLawn.CONFIG.canInteract(entity)
-                    || entity.getType().is(GOMLTags.ALLOWED_INTERACTIONS_ENTITY)) {
+                    || entity.is(GOMLTags.ALLOWED_INTERACTIONS_ENTITY)) {
                 return InteractionResult.PASS;
             }
 
@@ -193,7 +193,7 @@ public class EventHandlers {
                 InteractionResult check = ClaimEvents.PERMISSION_DENIED.invoker().check(player, player.level(), hand, pos, reason);
 
                 if (check.consumesAction() || check.equals(InteractionResult.PASS)) {
-                    player.displayClientMessage(reason.getReason(), true);
+                    player.sendOverlayMessage(reason.getReason());
                     return InteractionResult.FAIL;
                 }
             }

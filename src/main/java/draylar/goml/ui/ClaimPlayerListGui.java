@@ -12,7 +12,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.server.level.ServerPlayer;
-import com.mojang.authlib.GameProfile;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.item.Items;
 
 @ApiStatus.Internal
@@ -87,7 +87,7 @@ public class ClaimPlayerListGui extends GenericPlayerListGui {
             case 5 -> this.canModifyTrusted
                     ? DisplayElement.of(new GuiElementBuilder(Items.PLAYER_HEAD)
                     .setName(Component.translatable("text.goml.gui.player_list.add_player").withStyle(ChatFormatting.GREEN))
-                    .setSkullOwner(GOMLTextures.GUI_ADD)
+                    .setProfileSkinTexture(GOMLTextures.GUI_ADD)
                     .setCallback(() -> {
                         playClickSound(this.player);
                         this.ignoreCloseCallback = true;
@@ -96,9 +96,9 @@ public class ClaimPlayerListGui extends GenericPlayerListGui {
                         var selector = new GenericPlayerAndGroupSelectionGui(
                                 this.player,
                                 Component.translatable("text.goml.gui.player_add_gui.title"),
-                                (p) -> !this.claim.hasDirectPermission(p.getId()),
+                                (p) -> !this.claim.hasDirectPermission(p.id()),
                                 (p) -> !this.claim.getGroups().contains(p),
-                                (p) -> { if (hasClaimAccess() && claim.canManage(player)) this.claim.trust(p.getId()); },
+                                (p) -> { if (hasClaimAccess() && claim.canManage(player)) this.claim.trust(p.id()); },
                                 (group) -> { if (hasClaimAccess() && claim.canManage(player)) this.claim.trust(group); },
                                 this::refreshOpen);
                         selector.bindClaim(claim, true);
@@ -110,13 +110,13 @@ public class ClaimPlayerListGui extends GenericPlayerListGui {
     }
 
     @Override
-    protected void modifyBuilder(GuiElementBuilder builder, Optional<GameProfile> optional, UUID uuid) {
+    protected void modifyBuilder(GuiElementBuilder builder, Optional<NameAndId> optional, UUID uuid) {
         var exist = optional.isPresent();
         var gameProfile = exist ? optional.get() : null;
         var isOwner = this.claim.isOwner(uuid);
         var canRemove = isOwner ? this.canModifyOwners : this.canModifyTrusted;
 
-        builder.setName(Component.literal(exist ? gameProfile.getName() : uuid.toString())
+        builder.setName(Component.literal(exist ? gameProfile.name() : uuid.toString())
                 .withStyle(isOwner ? ChatFormatting.GOLD : ChatFormatting.WHITE).append(isOwner
                         ? Component.literal(" (").withStyle(ChatFormatting.DARK_GRAY)
                         .append(Component.translatable("text.goml.owner").withStyle(ChatFormatting.WHITE))

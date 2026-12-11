@@ -1,7 +1,8 @@
 package draylar.goml.other;
 
+import java.net.URI;
 
-import com.mojang.authlib.GameProfile;
+import net.minecraft.server.players.NameAndId;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
@@ -17,6 +18,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.ParseContext;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.core.BlockPos;
@@ -30,13 +32,14 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -79,7 +82,10 @@ public class ClaimCommand {
 
                     .then(literal("list")
                             .requires(FabricPermissionBridge.require(id("command/list"), true))
-                            .executes(context -> openList(context, context.getSource().getPlayer().getGameProfile()))
+                            .executes(context -> {
+                                var player = context.getSource().getPlayerOrException();
+                                return openList(player, player.nameAndId());
+                            })
                     )
 
                     .then(literal("escape")
@@ -88,7 +94,7 @@ public class ClaimCommand {
                     )
 
                     .then(literal("admin")
-                            .requires(FabricPermissionBridge.require(id("command/admin"), 2))
+                            .requires(FabricPermissionBridge.require(id("command/admin"), PermissionLevel.ADMINS))
                             .then(literal("fixaugments")
                                     .requires(FabricPermissionBridge.require(id("command/fixaugments"), true))
                                     .executes(ClaimCommand::fixAugments)
@@ -101,7 +107,7 @@ public class ClaimCommand {
                             )
 
                             .then(literal("adminmode")
-                                    .requires(FabricPermissionBridge.require(id("command/admin/admin_mode"), 2))
+                                    .requires(FabricPermissionBridge.require(id("command/admin/admin_mode"), PermissionLevel.ADMINS))
                                     .executes(ClaimCommand::adminMode)
                             )
                             .then(literal("removeowner")
@@ -110,41 +116,41 @@ public class ClaimCommand {
                                             .executes((ctx) -> ClaimCommand.untrust(ctx, true)))
                             )
                             .then(literal("info")
-                                    .requires(FabricPermissionBridge.require(id("command/admin/info"), 2))
+                                    .requires(FabricPermissionBridge.require(id("command/admin/info"), PermissionLevel.ADMINS))
                                     .executes(ClaimCommand::infoAdmin)
                             )
                             .then(literal("world")
-                                    .requires(FabricPermissionBridge.require(id("command/admin/world"), 2))
+                                    .requires(FabricPermissionBridge.require(id("command/admin/world"), PermissionLevel.ADMINS))
                                     .executes(ClaimCommand::world)
                             )
                             .then(literal("general")
-                                    .requires(FabricPermissionBridge.require(id("command/admin/general"), 2))
+                                    .requires(FabricPermissionBridge.require(id("command/admin/general"), PermissionLevel.ADMINS))
                                     .executes(ClaimCommand::general)
                             )
                             .then(literal("remove")
-                                    .requires(FabricPermissionBridge.require(id("command/admin/remove"), 2))
+                                    .requires(FabricPermissionBridge.require(id("command/admin/remove"), PermissionLevel.ADMINS))
                                     .executes(ClaimCommand::remove)
                             )
                             .then(literal("reload")
-                                    .requires(FabricPermissionBridge.require(id("command/admin/reload"), 4))
+                                    .requires(FabricPermissionBridge.require(id("command/admin/reload"), PermissionLevel.OWNERS))
                                     .executes(ClaimCommand::reload)
                             )
                             .then(literal("list")
                                     .requires(FabricPermissionBridge.require(id("command/list"), true))
                                     .then(Commands.argument("player", GameProfileArgument.gameProfile())
                                             .executes(context -> {
-                                                var player = GameProfileArgument.getGameProfiles(context, "player").toArray(new GameProfile[0]);
-
-                                                if (player.length == 0) {
-                                                    context.getSource().sendSuccess(() -> Component.translatable("argument.player.unknown").withStyle(ChatFormatting.RED), false);
+                                                var player = context.getSource().getPlayerOrException();
+                                                var players = GameProfileArgument.getGameProfiles(context, "player");
+                                                if (players.isEmpty()) {
+                                                    context.getSource().sendFailure(Component.translatable("argument.player.unknown"));
+                                                    return 0;
                                                 }
-
-                                                return openList(context, player[0]);
+                                                return openList(player, players.iterator().next());
                                             })
                                     )
                             )
                             .then(literal("updateallclaims")
-                                    .requires(FabricPermissionBridge.require(id("command/admin/updateallclaims"), 4))
+                                    .requires(FabricPermissionBridge.require(id("command/admin/updateallclaims"), PermissionLevel.OWNERS))
                                     .executes(ClaimCommand::updateAllClaims)
                             )
                     )
@@ -152,7 +158,8 @@ public class ClaimCommand {
         });
     }
 
-    private static int fixAugments(CommandContext<CommandSourceStack> context) {
+    private static int fixAugments(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        context.getSource().getPlayerOrException();
         ClaimUtils.getClaimsAt(context.getSource().getLevel(), BlockPos.containing(context.getSource().getPosition())).forEach(x -> {
             var copy = new ArrayList<>(x.getValue().getAugments().entrySet());
 
@@ -188,13 +195,13 @@ public class ClaimCommand {
                     y = player.level().getHeight(Heightmap.Types.MOTION_BLOCKING, (int) pos.x, (int) pos.z);
                 }
 
-                player.randomTeleport(pos.x, y, pos.z, true);
+                player.randomTeleport(pos.x, y, pos.z, true, BlockTags.DANGEROUS_FOR_TELEPORTATION);
 
-                player.setDeltaMovement(Vec3.atLowerCornerOf(dir.getNormal()).scale(0.2));
+                player.setDeltaMovement(Vec3.atLowerCornerOf(dir.getUnitVec3i()).scale(0.2));
 
                 if (player.isPassenger()) {
-                    player.getVehicle().teleportTo((ServerLevel) player.getVehicle().level(), pos.x, y, pos.z, java.util.Set.of(), player.getVehicle().getYRot(), player.getVehicle().getXRot());
-                    player.getVehicle().setDeltaMovement(Vec3.atLowerCornerOf(dir.getNormal()).scale(0.2));
+                    player.getVehicle().teleportTo((ServerLevel) player.getVehicle().level(), pos.x, y, pos.z, java.util.Set.of(), player.getVehicle().getYRot(), player.getVehicle().getXRot(), false);
+                    player.getVehicle().setDeltaMovement(Vec3.atLowerCornerOf(dir.getUnitVec3i()).scale(0.2));
                 }
 
 
@@ -215,7 +222,7 @@ public class ClaimCommand {
     }
 
     private static int adminMode(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        ServerPlayer player = context.getSource().getPlayer();
+        ServerPlayer player = context.getSource().getPlayerOrException();
 
         var newMode = !((GomlPlayer) player).goml_getAdminMode();
         ((GomlPlayer) player).goml_setAdminMode(newMode);
@@ -232,7 +239,7 @@ public class ClaimCommand {
      */
     private static int general(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         MinecraftServer server = context.getSource().getServer();
-        ServerPlayer player = context.getSource().getPlayer();
+        ServerPlayer player = context.getSource().getPlayerOrException();
         AtomicInteger numberOfClaimsTotal = new AtomicInteger();
 
         bumpChat(player);
@@ -242,7 +249,7 @@ public class ClaimCommand {
             int numberOfClaimsWorld = worldClaims.size();
             numberOfClaimsTotal.addAndGet(1);
 
-            player.sendSystemMessage(prefix(Component.translatable("text.goml.command/number_in", world.dimension().location(), numberOfClaimsWorld)), false);
+            player.sendSystemMessage(prefix(Component.translatable("text.goml.command/number_in", world.dimension().identifier(), numberOfClaimsWorld)), false);
         });
 
         player.sendSystemMessage(prefix(Component.translatable("text.goml.command/number_all", numberOfClaimsTotal.get()).withStyle(ChatFormatting.WHITE)), false);
@@ -258,7 +265,7 @@ public class ClaimCommand {
      */
     private static int infoAdmin(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel world = context.getSource().getLevel();
-        ServerPlayer player = context.getSource().getPlayer();
+        ServerPlayer player = context.getSource().getPlayerOrException();
 
         if (!world.isClientSide()) {
             ClaimUtils.getClaimsAt(world, player.blockPosition()).forEach(claimedArea -> {
@@ -272,12 +279,12 @@ public class ClaimCommand {
 
                         while (iter.hasNext()) {
                             var uuid = iter.next();
-                            var gameProfile = context.getSource().getServer().getProfileCache().get(uuid);
-                            owners.append(Component.literal((gameProfile.isPresent() ? gameProfile.get().getName() : "<unknown>") + " -> " + uuid.toString())
+                            var gameProfile = context.getSource().getServer().services().nameToIdCache().get(uuid);
+                            owners.append(Component.literal((gameProfile.isPresent() ? gameProfile.get().name() : "<unknown>") + " -> " + uuid.toString())
                                     .setStyle(Style.EMPTY
                                             .withColor(ChatFormatting.GRAY)
-                                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to copy")))
-                                            .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD,  uuid.toString()))
+                                            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to copy")))
+                                            .withClickEvent(new ClickEvent.CopyToClipboard( uuid.toString()))
                                     )
                             );
 
@@ -294,12 +301,12 @@ public class ClaimCommand {
 
                         while (iter.hasNext()) {
                             var uuid = iter.next();
-                            var gameProfile = context.getSource().getServer().getProfileCache().get(uuid);
-                            trusted.append(Component.literal((gameProfile.isPresent() ? gameProfile.get().getName() : "<unknown>") + " -> " + uuid.toString())
+                            var gameProfile = context.getSource().getServer().services().nameToIdCache().get(uuid);
+                            trusted.append(Component.literal((gameProfile.isPresent() ? gameProfile.get().name() : "<unknown>") + " -> " + uuid.toString())
                                     .setStyle(Style.EMPTY
                                             .withColor(ChatFormatting.GRAY)
-                                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to copy")))
-                                            .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, uuid.toString()))
+                                            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to copy")))
+                                            .withClickEvent(new ClickEvent.CopyToClipboard(uuid.toString()))
                                     )
                             );
 
@@ -331,12 +338,12 @@ public class ClaimCommand {
      */
     private static int world(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel world = context.getSource().getLevel();
-        ServerPlayer player = context.getSource().getPlayer();
+        ServerPlayer player = context.getSource().getPlayerOrException();
 
         var worldClaims = GetOffMyLawn.CLAIM.get(world).getClaims();
         int numberOfClaims = worldClaims.size();
 
-        player.sendSystemMessage(prefix(Component.translatable("text.goml.command/number_in", world.dimension().location(), numberOfClaims)), false);
+        player.sendSystemMessage(prefix(Component.translatable("text.goml.command/number_in", world.dimension().identifier(), numberOfClaims)), false);
 
         return 1;
     }
@@ -349,12 +356,12 @@ public class ClaimCommand {
      */
     private static int remove(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel world = context.getSource().getLevel();
-        ServerPlayer player = context.getSource().getPlayer();
+        ServerPlayer player = context.getSource().getPlayerOrException();
 
         if (!world.isClientSide()) {
             ClaimUtils.getClaimsAt(world, player.blockPosition()).forEach(claimedArea -> {
                 claimedArea.getValue().destroy();
-                player.sendSystemMessage(prefix(Component.translatable("text.goml.command/removed_claim", world.dimension().location().toString(), claimedArea.getValue().getOrigin().toShortString())), false);
+                player.sendSystemMessage(prefix(Component.translatable("text.goml.command/removed_claim", world.dimension().identifier().toString(), claimedArea.getValue().getOrigin().toShortString())), false);
                 if (!world.hasChunkAt(claimedArea.getValue().getOrigin())) return;
                 var blockEntity = world.getBlockEntity(claimedArea.getValue().getOrigin(), GOMLEntities.CLAIM_ANCHOR);
 
@@ -378,7 +385,7 @@ public class ClaimCommand {
      * @return success flag
      */
     private static int help(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        ServerPlayer player = context.getSource().getPlayer();
+        ServerPlayer player = context.getSource().getPlayerOrException();
 
         Function<String, Component> write = (command) -> Component.literal("/goml " + command)
                 .append(Component.literal(" - ").withStyle(ChatFormatting.GRAY))
@@ -387,8 +394,11 @@ public class ClaimCommand {
         player.sendSystemMessage(Component.literal("[").withStyle(ChatFormatting.DARK_GRAY).append(Component.literal("Get Off My Lawn").setStyle(Style.EMPTY.withColor(0xa1ff59))).append("]"), false);
         player.sendSystemMessage(Component.literal("-------------------------------------").withStyle(ChatFormatting.DARK_GRAY), false);
 
-        for (var cmd : context.getSource().getServer().getCommands().getDispatcher().findNode(Collections.singleton("goml")).getChildren()) {
-            if (cmd.canUse(context.getSource())) {
+        var parse = ParseContext.of(context.getSource());
+        var result = context.getSource().getServer().getCommands().parseBox().parse("goml", parse);
+
+        for (var cmd : context.getSource().getServer().getCommands().parseBox().getSmartUsage(result, parse).keySet()) {
+            if (cmd.canUse(parse)) {
                 player.sendSystemMessage(write.apply(cmd.getName()), false);
             }
         }
@@ -396,21 +406,20 @@ public class ClaimCommand {
         player.sendSystemMessage(Component.literal("GitHub: ")
                 .append(
                         Component.literal("https://github.com/Patbox/get-off-my-lawn-reserved")
-                                .setStyle(Style.EMPTY.withColor(ChatFormatting.BLUE).withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, "https://github.com/Patbox/get-off-my-lawn-reserved")))
+                                .setStyle(Style.EMPTY.withColor(ChatFormatting.BLUE).withUnderlined(true).withClickEvent(new ClickEvent.OpenUrl(URI.create("https://github.com/Patbox/get-off-my-lawn-reserved"))))
                 ), false);
 
         return 1;
     }
 
-    private static int openList(CommandContext<CommandSourceStack> context, GameProfile target) throws CommandSyntaxException {
-
-        ClaimListGui.open(context.getSource().getPlayer(), target);
+    private static int openList(ServerPlayer player, NameAndId target) {
+        ClaimListGui.open(player, target);
 
         return 1;
     }
 
     private static int openGui(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var player = context.getSource().getPlayer();
+        var player = context.getSource().getPlayerOrException();
 
         var claim = ClaimUtils.getClaimsAt(player.level(), player.blockPosition());
 
@@ -426,7 +435,7 @@ public class ClaimCommand {
 
     private static int trust(CommandContext<CommandSourceStack> context, boolean owner) throws CommandSyntaxException {
         ServerLevel world = context.getSource().getLevel();
-        ServerPlayer player = context.getSource().getPlayer();
+        ServerPlayer player = context.getSource().getPlayerOrException();
         var toAddCol = GameProfileArgument.getGameProfiles(context, "player");
 
 
@@ -435,14 +444,14 @@ public class ClaimCommand {
             ClaimUtils.getClaimsAt(world, player.blockPosition()).forEach(claimedArea -> {
                 for (var toAdd : toAddCol) {
                     if (skipChecks || claimedArea.getValue().isOwner(player)) {
-                        if (owner && !claimedArea.getValue().isOwner(toAdd.getId())) {
-                            claimedArea.getValue().addOwner(toAdd.getId());
-                            player.sendSystemMessage(prefix(Component.translatable("text.goml.command/owner_added", toAdd.getName())), false);
-                        } else if (!owner && !claimedArea.getValue().getTrusted().contains(toAdd.getId())) {
-                            claimedArea.getValue().trust(toAdd.getId());
-                            player.sendSystemMessage(prefix(Component.translatable("text.goml.command/trusted", toAdd.getName())), false);
+                        if (owner && !claimedArea.getValue().isOwner(toAdd.id())) {
+                            claimedArea.getValue().addOwner(toAdd.id());
+                            player.sendSystemMessage(prefix(Component.translatable("text.goml.command/owner_added", toAdd.name())), false);
+                        } else if (!owner && !claimedArea.getValue().getTrusted().contains(toAdd.id())) {
+                            claimedArea.getValue().trust(toAdd.id());
+                            player.sendSystemMessage(prefix(Component.translatable("text.goml.command/trusted", toAdd.name())), false);
                         } else {
-                            player.sendSystemMessage(prefix(Component.translatable("text.goml.command/already_added", toAdd.getName())), false);
+                            player.sendSystemMessage(prefix(Component.translatable("text.goml.command/already_added", toAdd.name())), false);
                         }
                     }
                 }
@@ -454,7 +463,7 @@ public class ClaimCommand {
 
     private static int untrust(CommandContext<CommandSourceStack> context, boolean owner) throws CommandSyntaxException {
         ServerLevel world = context.getSource().getLevel();
-        ServerPlayer player = context.getSource().getPlayer();
+        ServerPlayer player = context.getSource().getPlayerOrException();
         var toRemoveCol = GameProfileArgument.getGameProfiles(context, "player");
 
         // Owner/trusted tried to remove themselves from the claim
@@ -462,20 +471,20 @@ public class ClaimCommand {
         ClaimUtils.getClaimsAt(world, player.blockPosition()).forEach(claimedArea -> {
             for (var toRemove : toRemoveCol) {
 
-                if (toRemove.getId().equals(player.getUUID()) && !ClaimUtils.isInAdminMode(player)) {
+                if (toRemove.id().equals(player.getUUID()) && !ClaimUtils.isInAdminMode(player)) {
                     player.sendSystemMessage(prefix(Component.translatable("text.goml.command/remove_self")), false);
                     return;
                 }
 
                 if (claimedArea.getValue().isOwner(player)) {
                     if (owner) {
-                        claimedArea.getValue().removeOwner(toRemove.getId());
+                        claimedArea.getValue().removeOwner(toRemove.id());
                     } else {
-                        claimedArea.getValue().untrust(toRemove.getId());
+                        claimedArea.getValue().untrust(toRemove.id());
                     }
 
 
-                    player.sendSystemMessage(prefix(Component.translatable("text.goml.command/" + (owner ? "owner_removed" : "untrusted"), toRemove.getName())), false);
+                    player.sendSystemMessage(prefix(Component.translatable("text.goml.command/" + (owner ? "owner_removed" : "untrusted"), toRemove.name())), false);
                 }
             }
         });

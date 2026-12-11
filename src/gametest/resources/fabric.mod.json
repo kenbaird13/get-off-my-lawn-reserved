@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "goml-test",
   "version": "1.0.0",
-  "name": "GOML maintenance tests",
+  "name": "GOML GameTests",
   "environment": "server",
   "entrypoints": {
     "fabric-gametest": [
@@ -10,15 +10,9 @@
       "draylar.goml.RecipeTests",
       "draylar.goml.RadarTests",
       "draylar.goml.ClaimRegressionTests"
-    ],
-    "main": [
-      "draylar.goml.TestEnvironment"
     ]
   },
   "depends": {
     "goml": "*"
-  },
-  "mixins": [
-    "goml-test.mixins.json"
-  ]
+  }
 }

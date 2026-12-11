@@ -14,8 +14,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import draylar.goml.other.nbt.NbtInput;
-import draylar.goml.other.nbt.NbtOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -82,9 +82,14 @@ public class ClaimAnchorBlockEntity extends BlockEntity implements PolymerObject
     }
 
     @Override
-    protected void saveAdditional(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
-        var view = new NbtOutput(tag, registries);
-        super.saveAdditional(tag, registries);
+    public void preRemoveSideEffects(BlockPos pos, BlockState oldState) {
+        super.preRemoveSideEffects(pos, oldState);
+        if (claim != null && !claim.isReplacingAnchor()) claim.destroy();
+    }
+
+    @Override
+    protected void saveAdditional(ValueOutput view) {
+        super.saveAdditional(view);
         var positions = view.list(AUGMENT_LIST_KEY, Codec.LONG);
         for (BlockPos loadPosition : this.loadPositions) {
             positions.add(loadPosition.asLong());
@@ -97,15 +102,14 @@ public class ClaimAnchorBlockEntity extends BlockEntity implements PolymerObject
     }
 
     @Override
-    public void loadAdditional(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
-        var view = new NbtInput(tag, registries);
+    public void loadAdditional(ValueInput view) {
         var positions = view.listOrEmpty(AUGMENT_LIST_KEY, Codec.LONG);
         positions.forEach(sub -> {
             BlockPos foundPos = BlockPos.of(sub);
             this.loadPositions.add(foundPos);
         });
 
-        super.loadAdditional(tag, registries);
+        super.loadAdditional(view);
     }
 
 

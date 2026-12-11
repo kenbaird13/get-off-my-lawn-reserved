@@ -11,6 +11,7 @@ import eu.pb4.polymer.core.api.block.PolymerHeadBlock;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 import net.minecraft.server.level.ServerPlayer;
+import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
@@ -74,7 +75,7 @@ public class ClaimAugmentBlock extends Block implements Augment, EntityBlock, Po
             if (blockEntity.isPresent() && blockEntity.get().getClaim() != null) {
                 var claim = blockEntity.get().getClaim();
 
-                if (claim.canManage(player)) {
+                if (claim != null && claim.canManage(player)) {
                     this.openSettings(claim, player, null);
                 }
 
@@ -143,13 +144,6 @@ public class ClaimAugmentBlock extends Block implements Augment, EntityBlock, Po
     }
 
     @Override
-    public void onRemove(BlockState state, Level world, BlockPos pos, BlockState newState, boolean moved) {
-        if (!world.isClientSide() && state.getBlock() != newState.getBlock()
-                && world.getBlockEntity(pos) instanceof ClaimAugmentBlockEntity be) be.remove();
-        super.onRemove(state, world, pos, newState, moved);
-    }
-
-    @Override
     public BlockState playerWillDestroy(Level world, BlockPos pos, BlockState state, Player player) {
         if (!world.isClientSide() && world.getBlockEntity(pos) instanceof ClaimAugmentBlockEntity be) {
             be.remove();
@@ -191,7 +185,7 @@ public class ClaimAugmentBlock extends Block implements Augment, EntityBlock, Po
     }
 
     @Override
-    public String getPolymerSkinValue(BlockState state, BlockPos pos, ServerPlayer player) {
+    public String getPolymerSkinValue(BlockState state, BlockPos pos, PacketContext player) {
         return this.texture;
     }
 }

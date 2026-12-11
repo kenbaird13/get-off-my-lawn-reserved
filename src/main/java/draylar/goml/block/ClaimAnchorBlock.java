@@ -10,6 +10,7 @@ import draylar.goml.registry.GOMLEntities;
 import draylar.goml.registry.GOMLTextures;
 import eu.pb4.polymer.core.api.block.PolymerHeadBlock;
 import net.minecraft.server.level.ServerPlayer;
+import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,7 +22,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.ItemInteractionResult;
 import draylar.goml.ui.ClaimMaintenanceGui;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -65,7 +65,7 @@ public class ClaimAnchorBlock extends Block implements EntityBlock, PolymerHeadB
             Claim claimInfo = new Claim(world.getServer(), Collections.singleton(placer.getUUID()), Collections.emptySet(), pos);
             claimInfo.internal_setIcon(new ItemStack(itemStack.getItem()));
             claimInfo.internal_setType(this);
-            claimInfo.internal_setWorld(world.dimension().location());
+            claimInfo.internal_setWorld(world.dimension().identifier());
             var box = ClaimUtils.createClaimBox(pos, radius);
             claimInfo.internal_setClaimBox(box);
             GetOffMyLawn.CLAIM.get(world).add(claimInfo);
@@ -91,14 +91,6 @@ public class ClaimAnchorBlock extends Block implements EntityBlock, PolymerHeadB
     }
 
     @Override
-    public void onRemove(BlockState state, Level world, BlockPos pos, BlockState newState, boolean moved) {
-        if (!world.isClientSide() && state.getBlock() != newState.getBlock()
-                && world.getBlockEntity(pos) instanceof ClaimAnchorBlockEntity be && be.getClaim() != null
-                && !be.getClaim().isReplacingAnchor()) be.getClaim().destroy();
-        super.onRemove(state, world, pos, newState, moved);
-    }
-
-    @Override
     public BlockState playerWillDestroy(Level world, BlockPos pos, BlockState state, Player player) {
         if (world == null || world.isClientSide()) {
             return state;
@@ -114,7 +106,7 @@ public class ClaimAnchorBlock extends Block implements EntityBlock, PolymerHeadB
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level world, BlockPos pos,
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level world, BlockPos pos,
                                              Player playerEntity, InteractionHand hand, BlockHitResult hit) {
         if (playerEntity instanceof ServerPlayer player
                 && world.getBlockEntity(pos) instanceof ClaimAnchorBlockEntity anchor) {
@@ -124,11 +116,11 @@ public class ClaimAnchorBlock extends Block implements EntityBlock, PolymerHeadB
                 if (error != null) {
                     player.sendSystemMessage(GetOffMyLawn.CONFIG.prefix(error.copy().withStyle(ChatFormatting.RED)));
                     // End this interaction so a rejected payment cannot place or otherwise use the held item.
-                    return ItemInteractionResult.CONSUME;
+                    return InteractionResult.CONSUME;
                 }
                 player.sendSystemMessage(GetOffMyLawn.CONFIG.prefix(Component.translatable("text.goml.maintenance.paid").withStyle(ChatFormatting.GREEN)));
                 new ClaimMaintenanceGui(player, claim);
-                return ItemInteractionResult.SUCCESS;
+                return InteractionResult.SUCCESS;
             }
         }
         return super.useItemOn(stack, state, world, pos, playerEntity, hand, hit);
@@ -178,7 +170,7 @@ public class ClaimAnchorBlock extends Block implements EntityBlock, PolymerHeadB
     }
 
     @Override
-    public String getPolymerSkinValue(BlockState state, BlockPos pos, ServerPlayer player) {
+    public String getPolymerSkinValue(BlockState state, BlockPos pos, PacketContext player) {
         return this.texture;
     }
 }

@@ -1,7 +1,7 @@
 package draylar.goml.config;
 
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
@@ -41,11 +41,11 @@ public final class MaintenanceRule {
         if (period < 0) {
             throw new IllegalArgumentException("period must be a nonnegative integer");
         }
-        var id = cost == null ? null : ResourceLocation.tryParse(cost);
+        var id = cost == null ? null : Identifier.tryParse(cost);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
             throw new IllegalArgumentException("cost must name a registered item: " + cost);
         }
-        var item = BuiltInRegistries.ITEM.get(id);
+        var item = BuiltInRegistries.ITEM.getValue(id);
         if (item == Items.AIR) {
             throw new IllegalArgumentException("cost cannot be air");
         }

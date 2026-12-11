@@ -11,17 +11,22 @@ import draylar.goml.api.event.ClaimEvents;
 import draylar.goml.block.ClaimAnchorBlock;
 import draylar.goml.block.entity.ClaimAnchorBlockEntity;
 import eu.pb4.polymer.core.api.item.PolymerItem;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.HolderLookup;
+import org.jetbrains.annotations.Nullable;
+import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -150,9 +155,9 @@ public class UpgradeKitItem extends Item implements PolymerItem {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, java.util.List<Component> textConsumer, TooltipFlag type) {
-        super.appendHoverText(stack, context, textConsumer, type);
-        textConsumer.add(Component.translatable(from.getDescriptionId()).append(" -> ").append(Component.translatable(to.getDescriptionId())).withStyle(ChatFormatting.GRAY));
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay displayComponent, Consumer<Component> textConsumer, TooltipFlag type) {
+        super.appendHoverText(stack, context, displayComponent, textConsumer, type);
+        textConsumer.accept(Component.translatable(from.getDescriptionId()).append(" -> ").append(Component.translatable(to.getDescriptionId())).withStyle(ChatFormatting.GRAY));
     }
 
     @Override
@@ -161,8 +166,12 @@ public class UpgradeKitItem extends Item implements PolymerItem {
     }
 
     @Override
-    public Item getPolymerItem(ItemStack itemStack, ServerPlayer context) {
+    public Item getPolymerItem(ItemStack itemStack, PacketContext context) {
         return this.clientItem;
     }
 
+    @Override
+    public @Nullable Identifier getPolymerItemModel(ItemStack stack, PacketContext context, HolderLookup.Provider l) {
+        return null;
+    }
 }

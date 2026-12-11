@@ -17,8 +17,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import draylar.goml.other.nbt.NbtInput;
-import draylar.goml.other.nbt.NbtOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 public class ClaimAugmentBlockEntity extends BlockEntity implements PolymerObject {
 
@@ -80,16 +80,20 @@ public class ClaimAugmentBlockEntity extends BlockEntity implements PolymerObjec
 
 
     @Override
-    protected void saveAdditional(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        var view = new NbtOutput(tag, registries);
+    public void preRemoveSideEffects(BlockPos pos, BlockState oldState) {
+        super.preRemoveSideEffects(pos, oldState);
+        if (level != null) remove();
+    }
+
+    @Override
+    protected void saveAdditional(ValueOutput view) {
+        super.saveAdditional(view);
         if (parentPosition != null) view.putLong(PARENT_POSITION_KEY, parentPosition.asLong());
         if (claimPosition != null) view.putLong(CLAIM_POSITION_KEY, claimPosition.asLong());
     }
 
     @Override
-    public void loadAdditional(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
-        var view = new NbtInput(tag, registries);
+    public void loadAdditional(ValueInput view) {
         this.claim = null;
         this.claimPosition = view.getLong(CLAIM_POSITION_KEY).map(BlockPos::of).orElse(null);
 
@@ -101,7 +105,7 @@ public class ClaimAugmentBlockEntity extends BlockEntity implements PolymerObjec
             }
         }
 
-        super.loadAdditional(tag, registries);
+        super.loadAdditional(view);
     }
 
     public void remove() {

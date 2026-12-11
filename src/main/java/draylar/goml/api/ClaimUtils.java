@@ -22,6 +22,9 @@ import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.objects.PlayerSprite;
+import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -200,7 +203,7 @@ public class ClaimUtils {
     }
 
     public static boolean isInAdminMode(Player player) {
-        return FabricPermissionBridge.checkPermission(player, id("modify_others"), 2) && (player instanceof GomlPlayer adminModePlayer && adminModePlayer.goml_getAdminMode());
+        return FabricPermissionBridge.checkPermission(player, id("modify_others"), PermissionLevel.ADMINS) && (player instanceof GomlPlayer adminModePlayer && adminModePlayer.goml_getAdminMode());
     }
 
     public static boolean canFireDestroy(Level world, BlockPos pos) {
@@ -376,10 +379,10 @@ public class ClaimUtils {
         var builder = Component.empty();
         var iterator = uuids.iterator();
         while (iterator.hasNext()) {
-            var gameProfile = server.getProfileCache().get(iterator.next());
+            var gameProfile = server.services().nameToIdCache().get(iterator.next());
             if (gameProfile.isPresent()) {
-
-                builder.append(" " + gameProfile.get().getName());
+                builder.append(Component.object(new PlayerSprite(ResolvableProfile.createUnresolved(gameProfile.get().id()), true)));
+                builder.append(" " + gameProfile.get().name());
 
                 if (iterator.hasNext()) {
                     builder.append(", ");
@@ -534,8 +537,8 @@ public class ClaimUtils {
 
     public static void drawClaimInWorld(ServerPlayer player, Claim claim) {
         var box = claim.getClaimBox().toBox();
-        var minPos = new BlockPos(box.x1(), Math.max(box.y1(), player.level().getMinBuildHeight()), box.z1());
-        var maxPos = new BlockPos(box.x2() - 1, Math.min(box.y2() - 1, player.level().getMaxBuildHeight()), box.z2() - 1);
+        var minPos = new BlockPos(box.x1(), Math.max(box.y1(), player.level().getMinY()), box.z1());
+        var maxPos = new BlockPos(box.x2() - 1, Math.min(box.y2() - 1, player.level().getMaxY()), box.z2() - 1);
 
         BlockState state = ClaimUtils.gogglesClaimColor(claim);
 

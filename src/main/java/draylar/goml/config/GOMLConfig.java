@@ -9,7 +9,7 @@ import draylar.goml.registry.GOMLBlocks;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
@@ -68,8 +68,8 @@ public class GOMLConfig {
     public boolean allowFakePlayersToModify = false;
     public boolean protectAgainstHostileExplosionsActivatedByTrustedPlayers = false;
     public boolean relaxedEntitySourceProtectionCheck = false;
-    public Set<ResourceLocation> dimensionBlacklist = new HashSet<>();
-    public Map<ResourceLocation, List<Box>> regionBlacklist = new HashMap<>();
+    public Set<Identifier> dimensionBlacklist = new HashSet<>();
+    public Map<Identifier, List<Box>> regionBlacklist = new HashMap<>();
 
     public Map<Block, Boolean> enabledAugments = new HashMap<>();
 
@@ -96,11 +96,11 @@ public class GOMLConfig {
     }
 
     public boolean isBlacklisted(Level world, Box claimBox) {
-        if (this.dimensionBlacklist.contains(world.dimension().location())) {
+        if (this.dimensionBlacklist.contains(world.dimension().identifier())) {
             return true;
         }
 
-        var list = this.regionBlacklist.get(world.dimension().location());
+        var list = this.regionBlacklist.get(world.dimension().identifier());
         if (list != null) {
             for (var box : list) {
                 if (box.intersectsClosed(claimBox)) {

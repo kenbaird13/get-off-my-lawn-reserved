@@ -2,12 +2,13 @@ package draylar.goml.item;
 
 import eu.pb4.polymer.core.api.block.PolymerHeadBlock;
 import eu.pb4.polymer.core.api.item.PolymerHeadBlockItem;
-import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.block.Block;
 
 public class TooltippedBlockItem extends PolymerHeadBlockItem {
@@ -20,8 +21,9 @@ public class TooltippedBlockItem extends PolymerHeadBlockItem {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, java.util.List<Component> textConsumer, TooltipFlag type) {
-        this.addLines(textConsumer::add);
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay displayComponent, Consumer<Component> textConsumer, TooltipFlag type) {
+        // SGui hides the default item components when a menu supplies its own lore.
+        if (displayComponent.shows(DataComponents.ITEM_MODEL)) this.addLines(textConsumer);
     }
 
     public void addLines(Consumer<Component> textConsumer) {

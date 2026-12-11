@@ -8,13 +8,14 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.players.GameProfileCache;
+import net.minecraft.server.players.UserNameToIdResolver;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.scores.PlayerTeam;
-
+import net.minecraft.world.scores.TeamColor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -49,19 +50,19 @@ public class VanillaTeamGroups {
         public @Nullable PlayerGroup getGroupOf(Player player) {
             var team = player.getTeam();
             if (team != null) {
-                return TeamGroup.of(player.level().getServer().getProfileCache(), team);
+                return TeamGroup.of(player.level().getServer().services().nameToIdCache(), team);
             }
             return null;
         }
 
         @Override
         public @Nullable PlayerGroup getGroupOf(MinecraftServer server, UUID uuid) {
-            var profile = server.getProfileCache().get(uuid);
+            var profile = server.services().nameToIdCache().get(uuid);
 
             if (profile.isPresent()) {
-                var team = server.getScoreboard().getPlayerTeam(profile.get().getName());
+                var team = server.getScoreboard().getPlayerTeam(profile.get().name());
                 if (team  != null) {
-                    return TeamGroup.of(server.getProfileCache(), team);
+                    return TeamGroup.of(server.services().nameToIdCache(), team);
                 }
             }
             return null;
@@ -72,7 +73,7 @@ public class VanillaTeamGroups {
         public PlayerGroup fromKey(MinecraftServer server, PlayerGroup.Key key) {
             var team = server.getScoreboard().getPlayerTeam(key.groupId());
             if (team  != null) {
-                return TeamGroup.of(server.getProfileCache(), team);
+                return TeamGroup.of(server.services().nameToIdCache(), team);
             }
             return null;
         }
@@ -83,13 +84,13 @@ public class VanillaTeamGroups {
         }
     }
 
-    private record TeamGroup(GameProfileCache cache, PlayerTeam team, HashSet<Claim> claims) implements PlayerGroup {
+    private record TeamGroup(UserNameToIdResolver cache, PlayerTeam team, HashSet<Claim> claims) implements PlayerGroup {
         public static final WeakHashMap<PlayerTeam, TeamGroup> CACHE = new WeakHashMap<>();
-        private TeamGroup(GameProfileCache cache, PlayerTeam guild) {
+        private TeamGroup(UserNameToIdResolver cache, PlayerTeam guild) {
             this(cache, guild, new HashSet<>());
         }
 
-        public static PlayerGroup of(GameProfileCache cache, PlayerTeam team) {
+        public static PlayerGroup of(UserNameToIdResolver cache, PlayerTeam team) {
             var g = CACHE.get(team);
 
             if (g == null) {
@@ -118,10 +119,9 @@ public class VanillaTeamGroups {
         @Override
         public ItemStack icon() {
             var stack = new ItemStack(Items.LEATHER_HELMET);
-            var color = this.team.getColor().getColor();
-            var i = color != null ? color : 0xFFFFFF;
-            stack.set(DataComponents.DYED_COLOR, new DyedItemColor(i, false));
-
+            var i = this.team.getColor().map(TeamColor::rgb).orElse(0xFFFFFF);
+            stack.set(DataComponents.DYED_COLOR, new DyedItemColor(i));
+            stack.set(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT.withHidden(DataComponents.DYED_COLOR, false));
             return stack;
         }
 
@@ -133,7 +133,7 @@ public class VanillaTeamGroups {
         @Override
         public boolean isPartOf(UUID uuid) {
             var profile = this.cache.get(uuid);
-            return profile.isPresent() && this.team.getPlayers().contains(profile.get().getName());
+            return profile.isPresent() && this.team.getPlayers().contains(profile.get().name());
         }
 
         @Override

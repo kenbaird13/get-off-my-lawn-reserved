@@ -26,7 +26,7 @@ public class RadarAugmentBlock extends ClaimAugmentBlock {
                 Component.literal(claim.getWorld().toString()).withStyle(ChatFormatting.WHITE))
                 .withStyle(ChatFormatting.YELLOW));
 
-        for (var recipient : visitor.server.getPlayerList().getPlayers()) {
+        for (var recipient : visitor.level().getServer().getPlayerList().getPlayers()) {
             if (claim.hasPermission(recipient)) {
                 recipient.sendSystemMessage(message);
             }

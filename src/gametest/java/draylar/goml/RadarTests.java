@@ -7,9 +7,8 @@ import draylar.goml.api.group.PlayerGroup;
 import draylar.goml.api.group.PlayerGroupProvider;
 import draylar.goml.config.GOMLConfig;
 import draylar.goml.registry.GOMLBlocks;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ClientInformation;
@@ -22,12 +21,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-public class RadarTests implements FabricGameTest {
-    @Override
-    public void invokeTestMethod(GameTestHelper h, java.lang.reflect.Method method) {
-        TestEnvironment.initializeServices(h.getLevel().getServer());
-        FabricGameTest.super.invokeTestMethod(h, method);
-    }
+public class RadarTests {
 
     /** Capture the actual chat delivery while recipients live outside the claim's world player list. */
     private static final class Recipient extends ServerPlayer {
@@ -45,7 +39,7 @@ public class RadarTests implements FabricGameTest {
 
     private static Claim claim(GameTestHelper h, ServerPlayer owner, BlockPos pos) {
         var claim = new Claim(h.getLevel().getServer(), Set.of(owner.getUUID()), Set.of(), pos);
-        claim.internal_setWorld(h.getLevel().dimension().location());
+        claim.internal_setWorld(h.getLevel().dimension().identifier());
         claim.internal_setType(GOMLBlocks.MAKESHIFT_CLAIM_ANCHOR.getFirst());
         claim.internal_setClaimBox(new ClaimBox(pos, 2, 2));
         claim.addAugment(pos.above(), GOMLBlocks.RADAR.getFirst());
@@ -58,7 +52,7 @@ public class RadarTests implements FabricGameTest {
         claim.tick(h.getLevel());
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void alertsReachAllAuthorizedPlayersOncePerEntry(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var server = h.getLevel().getServer();
@@ -73,7 +67,7 @@ public class RadarTests implements FabricGameTest {
         var pos = h.absolutePos(BlockPos.ZERO);
         var scoreboard = server.getScoreboard();
         var team = scoreboard.addPlayerTeam("radar_test");
-        server.getProfileCache().add(member.getGameProfile());
+        server.services().nameToIdCache().add(member.nameAndId());
         scoreboard.addPlayerToTeam(member.getScoreboardName(), team);
         var group = PlayerGroupProvider.get("minecraft_team").fromKey(server,
                 new PlayerGroup.Key("minecraft_team", team.getName()));
@@ -122,7 +116,7 @@ public class RadarTests implements FabricGameTest {
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void permissionChangesAndInactiveClaimsDoNotSendFalseAlerts(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var owner = new Recipient(h.getLevel(), "RadarOwner");

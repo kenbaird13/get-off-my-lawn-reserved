@@ -20,7 +20,7 @@ public class ChaosZoneAugmentBlock extends SelectiveClaimAugmentBlock {
     @Override
     public void playerTick(Claim claim, Player player) {
         if (canApply(claim, player)) {
-            player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 5, 0, true, false));
+            player.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 5, 0, true, false));
         }
     }
 }

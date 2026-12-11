@@ -18,7 +18,7 @@ import draylar.goml.ui.PagedGui;
 import draylar.goml.ui.ClaimMaintenanceGui;
 import draylar.goml.ui.ClaimGui;
 import draylar.goml.config.MaintenanceRule;
-import eu.pb4.sgui.api.gui.GuiInterface;
+import eu.pb4.sgui.api.gui.GuiLike;
 import eu.pb4.sgui.api.elements.GuiElementBuilder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -28,8 +28,9 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -39,8 +40,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import draylar.goml.other.nbt.NbtInput;
-import draylar.goml.other.nbt.NbtOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
@@ -61,7 +62,7 @@ public class Claim {
     public static final String CUSTOM_DATA_KEY = "CustomData";
     private static final String BOX_KEY = "Box";
 
-    private static final Codec<Map<ResourceLocation, Tag>> CUSTOM_DATA_CODEC = Codec.unboundedMap(ResourceLocation.CODEC, Codec.PASSTHROUGH.xmap(x -> x.convert(NbtOps.INSTANCE).getValue(), x -> new com.mojang.serialization.Dynamic<>(NbtOps.INSTANCE, x)));
+    private static final Codec<Map<Identifier, Tag>> CUSTOM_DATA_CODEC = Codec.unboundedMap(Identifier.CODEC, ExtraCodecs.NBT);
 
     private final Set<UUID> owners = new HashSet<>();
     private final Set<UUID> trusted = new HashSet<>();
@@ -72,7 +73,7 @@ public class Claim {
     private final Set<PlayerGroup.Key> trustedGroupKeys = new HashSet<>();
     private final BlockPos origin;
     private ClaimAnchorBlock type = GOMLBlocks.MAKESHIFT_CLAIM_ANCHOR.getFirst();
-    private ResourceLocation world;
+    private Identifier world;
     @Nullable
     private ItemStack icon;
 
@@ -83,7 +84,7 @@ public class Claim {
 
     private final List<Player> previousTickPlayers = new ArrayList<>();
     private final ClaimMaintenance maintenance = new ClaimMaintenance();
-    private final Set<GuiInterface> menus = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<GuiLike> menus = Collections.newSetFromMap(new IdentityHashMap<>());
     private long accessRevision;
     private boolean replacingAnchor;
     private boolean destroyed = false;
@@ -212,7 +213,7 @@ public class Claim {
      *
      * @return  this object serialized to a {@link CompoundTag}
      */
-    public void writeData(NbtOutput view) {
+    public void writeData(ValueOutput view) {
         // collect owner UUIDs into list
         var ownersTag = view.list(OWNERS_KEY, UUIDUtil.CODEC);
         for (UUID ownerUUID : owners) {
@@ -246,7 +247,7 @@ public class Claim {
         }
         view.putString(TYPE_KEY, BuiltInRegistries.BLOCK.getKey(this.type).toString());
 
-        var customData = new HashMap<ResourceLocation, Tag>();
+        var customData = new HashMap<Identifier, Tag>();
 
         for (var entry : this.customData.entrySet()) {
             var value = entry.getKey().serializer().apply(entry.getValue());
@@ -272,7 +273,7 @@ public class Claim {
     }
 
     @ApiStatus.Internal
-    public static Claim readData(MinecraftServer server, NbtInput view, int version) {
+    public static Claim readData(MinecraftServer server, ValueInput view, int version) {
         // Collect UUID of owners
         Set<UUID> ownerUUIDs = new HashSet<>();
         for (var ownerUUID : view.listOrEmpty(OWNERS_KEY, UUIDUtil.CODEC)) {
@@ -293,7 +294,7 @@ public class Claim {
 
         claim.icon = view.read(ICON_KEY, ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY);
         if (!view.getStringOr(TYPE_KEY, "").isEmpty()) {
-            var block = BuiltInRegistries.BLOCK.get(ResourceLocation.tryParse(view.getStringOr(TYPE_KEY, "")));
+            var block = BuiltInRegistries.BLOCK.getValue(Identifier.tryParse(view.getStringOr(TYPE_KEY, "")));
             if (block instanceof ClaimAnchorBlock anchorBlock) {
                 claim.type = anchorBlock;
             }
@@ -319,7 +320,7 @@ public class Claim {
 
         for (var value : view.childrenListOrEmpty(AUGMENTS_KEY)) {
             var pos = LegacyNbtHelper.toBlockPos(value.read("Pos", CompoundTag.CODEC).orElseGet(CompoundTag::new));
-            var type = GOMLAugments.get(ResourceLocation.tryParse(value.getStringOr("Type", "")));
+            var type = GOMLAugments.get(Identifier.tryParse(value.getStringOr("Type", "")));
 
             if (pos != null && type != null) {
                 claim.augments.put(pos, type);
@@ -335,8 +336,8 @@ public class Claim {
         return claim;
     }
 
-    public ResourceLocation getWorld() {
-        return this.world != null ? this.world : ResourceLocation.parse("undefined");
+    public Identifier getWorld() {
+        return this.world != null ? this.world : Identifier.parse("undefined");
     }
 
     @Nullable
@@ -425,7 +426,7 @@ public class Claim {
 
         gui.addSlot(new GuiElementBuilder(Items.PLAYER_HEAD)
                 .setName(Component.translatable("text.goml.gui.claim.augments").withStyle(ChatFormatting.WHITE).withStyle(style -> style.withItalic(false)))
-                .setSkullOwner(GOMLTextures.ANGELIC_AURA)
+                .setProfileSkinTexture(GOMLTextures.ANGELIC_AURA)
                 .setCallback(() -> {
                     PagedGui.playClickSound(player);
                     new ClaimAugmentGui(player, this, ClaimUtils.isInAdminMode(player) || this.isOwner(player), () -> openUi(player));
@@ -437,7 +438,7 @@ public class Claim {
         if (this.type == GOMLBlocks.ADMIN_CLAIM_ANCHOR.getFirst() && ClaimUtils.isInAdminMode(player)) {
             gui.addSlot(new GuiElementBuilder(Items.PLAYER_HEAD)
                     .setName(Component.translatable("text.goml.gui.admin_settings").withStyle(ChatFormatting.WHITE).withStyle(style -> style.withItalic(false)))
-                    .setSkullOwner("eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYmY3YTQyMmRiMzVkMjhjZmI2N2U2YzE2MTVjZGFjNGQ3MzAwNzI0NzE4Nzc0MGJhODY1Mzg5OWE0NGI3YjUyMCJ9fX0=")
+                    .setProfileSkinTexture("eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYmY3YTQyMmRiMzVkMjhjZmI2N2U2YzE2MTVjZGFjNGQ3MzAwNzI0NzE4Nzc0MGJhODY1Mzg5OWE0NGI3YjUyMCJ9fX0=")
                     .setCallback(() -> {
                         PagedGui.playClickSound(player);
                         new AdminAugmentGui(this, player, () -> openUi(player));
@@ -504,7 +505,7 @@ public class Claim {
     }
 
     @ApiStatus.Internal
-    public void internal_setWorld(ResourceLocation world) {
+    public void internal_setWorld(Identifier world) {
         this.world = world;
     }
 
@@ -716,8 +717,8 @@ public class Claim {
     }
 
     public long accessRevision() { return accessRevision; }
-    public void registerMenu(GuiInterface menu) { menus.add(menu); }
-    public void unregisterMenu(GuiInterface menu) { menus.remove(menu); }
+    public void registerMenu(GuiLike menu) { menus.add(menu); }
+    public void unregisterMenu(GuiLike menu) { menus.remove(menu); }
 
     public void invalidateMenus() {
         accessRevision++;

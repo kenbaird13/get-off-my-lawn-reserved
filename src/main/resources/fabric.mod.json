@@ -19,7 +19,7 @@
     "main": [
       "draylar.goml.GetOffMyLawn"
     ],
-    "cardinal-components-world": [
+    "cardinal-components-level": [
       "draylar.goml.GetOffMyLawn"
     ],
     "preLaunch": ["draylar.goml.other.CardboardWarning"]
@@ -29,7 +29,8 @@
   ],
   "accessWidener": "goml.accesswidener",
   "depends": {
-    "fabricloader": ">=0.18.0",
+    "fabricloader": ">=0.20.1",
+    "java": ">=25",
     "fabric-api": "*",
     "polymer-core": "*",
     "minecraft": "${minecraft_version}"

@@ -22,7 +22,7 @@ public class WorldParticleUtils {
 
             double interval = 1;
             if (length > 0) {
-                interval = Mth.clamp(length / Math.min(maxCount, length), 1, maxInterval);
+                interval = Math.clamp(length / Math.min(maxCount, length), 1, maxInterval);
             }
 
             double steps = (length + interval - 1) / interval;
@@ -37,7 +37,7 @@ public class WorldParticleUtils {
     }
 
     private static void spawnParticleIfVisible(ServerPlayer player, ParticleOptions effect, double x, double y, double z) {
-        ServerLevel world = player.serverLevel();
+        ServerLevel world = player.level();
 
         Vec3 delta = player.position().subtract(x, y, z);
         double length2 = delta.lengthSqr();
@@ -52,7 +52,7 @@ public class WorldParticleUtils {
         }*/
 
         world.sendParticles(
-                player, effect, true,
+                player, effect, true, true,
                 x, y, z,
                 1,
                 0.0, 0.0, 0.0,

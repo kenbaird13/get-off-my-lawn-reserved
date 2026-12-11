@@ -32,7 +32,7 @@ public class ClaimGui extends CloseAwareGui {
     }
 
     @Override
-    public boolean onAnyClick(int index, ClickType type, net.minecraft.world.inventory.ClickType action) {
+    public boolean onAnyClick(int index, ClickType type, net.minecraft.world.inventory.ContainerInput action) {
         if (!hasAccess()) { close(false); return false; }
         return super.onAnyClick(index, type, action);
     }
@@ -43,8 +43,8 @@ public class ClaimGui extends CloseAwareGui {
     }
 
     @Override
-    public void onClose() {
+    public void onManualClose() {
         claim.unregisterMenu(this);
-        super.onClose();
+        super.onManualClose();
     }
 }

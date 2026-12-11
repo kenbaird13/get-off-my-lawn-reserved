@@ -8,7 +8,7 @@ import draylar.goml.config.GOMLConfig;
 import draylar.goml.config.MaintenanceRule;
 import draylar.goml.registry.GOMLBlocks;
 import draylar.goml.ui.ClaimMaintenanceGui;
-import net.minecraft.gametest.framework.GameTest;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -19,32 +19,28 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
-import draylar.goml.other.nbt.NbtInput;
-import draylar.goml.other.nbt.NbtOutput;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 
 import java.util.Set;
 import java.util.UUID;
 
-public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.FabricGameTest {
-    @Override
-    public void invokeTestMethod(GameTestHelper h, java.lang.reflect.Method method) {
-        TestEnvironment.initializeServices(h.getLevel().getServer());
-        net.fabricmc.fabric.api.gametest.v1.FabricGameTest.super.invokeTestMethod(h, method);
-    }
+public class MaintenanceTests {
 
     private static MaintenanceRule rule(int minutes) { return new MaintenanceRule("minecraft:diamond", minutes); }
 
-    private static NbtOutput output(GameTestHelper h) {
-        return new NbtOutput(new CompoundTag(), h.getLevel().registryAccess());
+    private static TagValueOutput output(GameTestHelper h) {
+        return TagValueOutput.createWithContext(ProblemReporter.DISCARDING, h.getLevel().registryAccess());
     }
 
-    private static draylar.goml.other.nbt.NbtInput input(GameTestHelper h, CompoundTag data) {
-        return new NbtInput(data, h.getLevel().registryAccess());
+    private static net.minecraft.world.level.storage.ValueInput input(GameTestHelper h, CompoundTag data) {
+        return TagValueInput.create(ProblemReporter.DISCARDING, h.getLevel().registryAccess(), data);
     }
 
     private static Claim claim(GameTestHelper h, UUID owner, BlockPos pos) {
         var claim = new Claim(h.getLevel().getServer(), Set.of(owner), Set.of(), pos);
-        claim.internal_setWorld(h.getLevel().dimension().location());
+        claim.internal_setWorld(h.getLevel().dimension().identifier());
         claim.internal_setType(GOMLBlocks.MAKESHIFT_CLAIM_ANCHOR.getFirst());
         claim.internal_setClaimBox(new ClaimBox(pos, 1, 1));
         claim.internal_setIcon(new ItemStack(Items.STONE));
@@ -58,7 +54,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         claim.maintenanceChanged();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void exactDeadlinesAndStock(GameTestHelper h) {
         var stock = new ClaimMaintenance();
         var rule = rule(1);
@@ -81,7 +77,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void persistenceAndExemption(GameTestHelper h) {
         var stock = new ClaimMaintenance();
         stock.tick(rule(0));
@@ -118,7 +114,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void configurationParsingAndValidation(GameTestHelper h) {
         var defaults = GOMLConfig.parse("{}", false);
         h.assertTrue(defaults.valid(), "missing config entries default");
@@ -157,7 +153,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         ));
         for (var period : java.util.List.of("null", "-1", "1.5", "2147483648", "\"30\""))
             invalid.add("{\"maintenance\":{\"makeshift\":{\"period\":" + period + "}}}");
-        for (var item : java.util.List.of("minecraft:air", "missing:payment", "Bad ResourceLocation"))
+        for (var item : java.util.List.of("minecraft:air", "missing:payment", "Bad Identifier"))
             invalid.add("{\"maintenance\":{\"makeshift\":{\"cost\":\"" + item + "\"}}}");
         for (var json : invalid) {
             var result = GOMLConfig.parse(json, false);
@@ -183,7 +179,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void unloadedClaimAndLegacySave(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         try {
@@ -197,7 +193,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             for (int i = 0; i < 1200; i++) claim.tick(h.getLevel());
             h.assertFalse(claim.isProtectionActive(), "unloaded claim expires");
             var saved = output(h);
-            component.writeToNbt(saved.buildResult(), h.getLevel().registryAccess());
+            component.writeData(saved);
             var restored = new WorldClaimComponent(h.getLevel());
             restored.readData(input(h, saved.buildResult()));
             var restoredClaims = restored.getClaims().values().filter(c -> c.getOrigin().equals(claim.getOrigin()))
@@ -224,7 +220,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void directTakeoverRejectsSecondPayment(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var player = h.makeMockServerPlayerInLevel();
@@ -249,7 +245,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void overlapEligibilityAndActiveLookups(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var player = h.makeMockServerPlayerInLevel();
@@ -284,7 +280,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void inventoryAccessAndStaleMenu(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var owner = h.makeMockServerPlayerInLevel();
@@ -292,7 +288,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         try {
             GetOffMyLawn.CONFIG = new GOMLConfig();
             var menu = new ClaimMaintenanceGui(owner, target);
-            var slot = menu.getSlotRedirect(0);
+            var slot = menu.getCustomSlot(0);
             target.maintenance().setItem(0, new ItemStack(Items.EMERALD));
             h.assertTrue(slot.mayPickup(owner), "old configured item can be withdrawn");
             target.removeOwner(owner.getUUID());
@@ -304,7 +300,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void inventoryClickPaths(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var owner = h.makeMockServerPlayerInLevel();
@@ -314,35 +310,35 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             new ClaimMaintenanceGui(owner, target);
             var menu = owner.containerMenu;
             menu.setCarried(new ItemStack(Items.DIAMOND, 4));
-            menu.clicked(0, 0, net.minecraft.world.inventory.ClickType.PICKUP, owner);
+            menu.clicked(0, 0, net.minecraft.world.inventory.ContainerInput.PICKUP, owner);
             h.assertValueEqual(target.maintenance().getItem(0).getCount(), 4, "ordinary deposit");
             h.assertTrue(menu.getCarried().isEmpty(), "deposit removes cursor stack");
-            menu.clicked(0, 0, net.minecraft.world.inventory.ClickType.QUICK_MOVE, owner);
+            menu.clicked(0, 0, net.minecraft.world.inventory.ContainerInput.QUICK_MOVE, owner);
             h.assertTrue(target.maintenance().isEmpty(), "shift withdrawal");
             h.assertTrue(owner.getInventory().contains(new ItemStack(Items.DIAMOND)), "shift returns stock to player");
             menu.setCarried(new ItemStack(Items.EMERALD, 3));
-            menu.clicked(1, 0, net.minecraft.world.inventory.ClickType.PICKUP, owner);
+            menu.clicked(1, 0, net.minecraft.world.inventory.ContainerInput.PICKUP, owner);
             h.assertTrue(target.maintenance().getItem(1).isEmpty(), "wrong-item click rejected");
             h.assertValueEqual(menu.getCarried().getCount(), 3, "rejection preserves cursor");
             menu.setCarried(ItemStack.EMPTY);
             owner.getInventory().setItem(0, new ItemStack(Items.EMERALD));
-            menu.clicked(1, 0, net.minecraft.world.inventory.ClickType.SWAP, owner);
+            menu.clicked(1, 0, net.minecraft.world.inventory.ContainerInput.SWAP, owner);
             h.assertTrue(target.maintenance().getItem(1).isEmpty(), "wrong-item number-key swap rejected");
             owner.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 2));
-            menu.clicked(1, 0, net.minecraft.world.inventory.ClickType.SWAP, owner);
+            menu.clicked(1, 0, net.minecraft.world.inventory.ContainerInput.SWAP, owner);
             h.assertValueEqual(target.maintenance().getItem(1).getCount(), 2, "payment number-key swap accepted");
             menu.setCarried(new ItemStack(Items.DIAMOND, 4));
-            menu.clicked(-999, 0, net.minecraft.world.inventory.ClickType.QUICK_CRAFT, owner);
-            menu.clicked(2, 1, net.minecraft.world.inventory.ClickType.QUICK_CRAFT, owner);
-            menu.clicked(3, 1, net.minecraft.world.inventory.ClickType.QUICK_CRAFT, owner);
-            menu.clicked(-999, 2, net.minecraft.world.inventory.ClickType.QUICK_CRAFT, owner);
+            menu.clicked(-999, 0, net.minecraft.world.inventory.ContainerInput.QUICK_CRAFT, owner);
+            menu.clicked(2, 1, net.minecraft.world.inventory.ContainerInput.QUICK_CRAFT, owner);
+            menu.clicked(3, 1, net.minecraft.world.inventory.ContainerInput.QUICK_CRAFT, owner);
+            menu.clicked(-999, 2, net.minecraft.world.inventory.ContainerInput.QUICK_CRAFT, owner);
             h.assertValueEqual(target.maintenance().getItem(2).getCount(), 2, "drag first slot");
             h.assertValueEqual(target.maintenance().getItem(3).getCount(), 2, "drag second slot");
         } finally { target.invalidateMenus(); owner.discard(); GetOffMyLawn.CONFIG = original; }
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void upgradeAndDestruction(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var owner = h.makeMockServerPlayerInLevel();
@@ -401,7 +397,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
                 .filter(entity -> entity.getItem().is(Items.DIAMOND)).mapToInt(entity -> entity.getItem().getCount()).sum();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void expirationRevokesFlightAndRespectsOverlap(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var player = h.makeMockServerPlayerInLevel();
@@ -439,7 +435,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 200)
+    @GameTest(maxTicks = 200)
     public void normalWorldSaveContainsMaintenance(GameTestHelper h) throws Exception {
         var level = h.getLevel();
         var pos = new BlockPos(28000032, 70, 28000032);
@@ -451,9 +447,9 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         component.add(target);
         try {
             level.getServer().saveEverything(false, true, true);
-            var dimension = level.dimension().location();
+            var dimension = level.dimension().identifier();
             var path = level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
-                    .resolve("data/cardinal_world_components.dat");
+                    .resolve("dimensions/" + dimension.getNamespace() + "/" + dimension.getPath() + "/data/cardinal-components/world.dat");
             var nbt = net.minecraft.nbt.NbtIo.readCompressed(path, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
             var stored = input(h, nbt).childOrEmpty("data").childOrEmpty("cardinal_components").childOrEmpty("goml:claims");
             boolean found = false;
@@ -469,7 +465,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 2000)
+    @GameTest(maxTicks = 2000)
     public void unloadedRemovalAndDeferredDelivery(GameTestHelper h) {
         var pos = h.absolutePos(new BlockPos(10000, 70, 10000));
         var target = claim(h, UUID.randomUUID(), pos);
@@ -482,17 +478,17 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.assertTrue(target.maintenance().isEmpty(), "stock transferred out of removed claim");
         h.assertFalse(h.getLevel().hasChunkAt(pos), "destruction does not force load");
         var saved = output(h);
-        component.writeToNbt(saved.buildResult(), h.getLevel().registryAccess());
+        component.writeData(saved);
         var restored = new WorldClaimComponent(h.getLevel());
         restored.readData(input(h, saved.buildResult()));
         // Loading terrain alone need not make its entity section visible yet.
-        var chunkPos = new net.minecraft.world.level.ChunkPos(pos);
-        h.getLevel().getChunkSource().addRegionTicket(net.minecraft.server.level.TicketType.FORCED, chunkPos, 2, chunkPos);
+        var chunkPos = net.minecraft.world.level.ChunkPos.containing(pos);
+        h.getLevel().getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.FORCED, chunkPos, 2);
         h.getLevel().getChunk(pos.getX() >> 4, pos.getZ() >> 4);
         var bounds = new net.minecraft.world.phys.AABB(pos).inflate(2);
         h.startSequence().thenWaitUntil(() -> {
             h.assertTrue(h.getLevel().hasChunkAt(pos), "chunk terrain ready");
-            h.assertTrue(h.getLevel().areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(pos).toLong()), "entity data loaded");
+            h.assertTrue(h.getLevel().areEntitiesLoaded(chunkPos.pack()), "entity data loaded");
         }).thenExecute(() -> {
             try {
                 // The live queue may already have delivered during world ticking. Drain it once,
@@ -513,29 +509,29 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             } finally {
                 h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bounds)
                         .forEach(net.minecraft.world.entity.Entity::discard);
-                h.getLevel().getChunkSource().removeRegionTicket(net.minecraft.server.level.TicketType.FORCED, chunkPos, 2, chunkPos);
+                h.getLevel().getChunkSource().removeTicketWithRadius(net.minecraft.server.level.TicketType.FORCED, chunkPos, 2);
             }
         }).thenSucceed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void nestedMenusLoseMutationAccess(GameTestHelper h) {
         var owner = h.makeMockServerPlayerInLevel();
         var target = claim(h, owner.getUUID(), h.absolutePos(BlockPos.ZERO));
         try {
             var selector = new draylar.goml.ui.GenericPlayerAndGroupSelectionGui(owner, Component.literal("Test"),
-                    profile -> true, group -> true, profile -> target.trust(profile.getId()), target::trust, () -> {});
+                    profile -> true, group -> true, profile -> target.trust(profile.id()), target::trust, () -> {});
             selector.bindClaim(target, true);
             selector.updateAndOpen();
             var nameMenu = new draylar.goml.ui.NamePlayerSelectorGui(owner, profile -> true, () -> {},
-                    profile -> target.trust(profile.getId()), selector);
+                    profile -> target.trust(profile.id()), selector);
             target.removeOwner(owner.getUUID());
             h.assertFalse(selector.hasClaimAccess(), "nested selector revision invalidated");
             h.assertFalse(nameMenu.isOpen(), "nested name menu closed");
         } finally { target.invalidateMenus(); owner.discard(); }
         h.succeed();
     }
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void menuCloseCallbacks(GameTestHelper h) {
         var owner = h.makeMockServerPlayerInLevel();
         var target = claim(h, owner.getUUID(), h.absolutePos(BlockPos.ZERO));
@@ -565,7 +561,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         return player.gameMode.useItemOn(player, h.getLevel(), player.getItemInHand(hand), hand, hit);
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void rightClickPaymentUsesHeldHand(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var player = h.makeMockServerPlayerInLevel();
@@ -581,7 +577,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             var missingGroup = "missing:old_group";
             saved.list(Claim.TRUSTED_GROUP_KEY, Codec.STRING).add(missingGroup);
             target = Claim.readData(h.getLevel().getServer(), input(h, saved.buildResult()), 1);
-            target.internal_setWorld(h.getLevel().dimension().location());
+            target.internal_setWorld(h.getLevel().dimension().identifier());
             h.getLevel().setBlockAndUpdate(pos, target.getType().defaultBlockState());
             ((draylar.goml.block.entity.ClaimAnchorBlockEntity) h.getLevel().getBlockEntity(pos))
                     .setClaim(target, target.getClaimBox());
@@ -600,7 +596,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
 
             var beforePayment = output(h);
             target.writeData(beforePayment);
-            h.assertTrue(input(h, beforePayment.buildResult()).listOrEmpty(Claim.TRUSTED_GROUP_KEY, Codec.STRING).contains(missingGroup),
+            h.assertTrue(input(h, beforePayment.buildResult()).listOrEmpty(Claim.TRUSTED_GROUP_KEY, Codec.STRING).stream().anyMatch(missingGroup::equals),
                     "claim still carries the unresolved group before payment");
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 3));
             var result = clickAnchor(h, player, pos, net.minecraft.world.InteractionHand.MAIN_HAND);
@@ -635,7 +631,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void rejectedBlockPaymentDoesNotPlaceItem(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var player = h.makeMockServerPlayerInLevel();
@@ -671,7 +667,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         h.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest
     public void expiredInventoryOpensOnlyAfterPayment(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var oldOwner = h.makeMockServerPlayerInLevel();
@@ -700,7 +696,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             var ownerMenu = new ClaimMaintenanceGui(oldOwner, target);
             var visitorMenu = new ClaimMaintenanceGui(visitor, target);
             h.assertFalse(ownerMenu.isOpen() || visitorMenu.isOpen(), "expired inventory cannot open directly");
-            h.assertFalse(ownerMenu.getSlotRedirect(0).mayPickup(oldOwner), "old owner cannot withdraw before reclaiming");
+            h.assertFalse(ownerMenu.getCustomSlot(0).mayPickup(oldOwner), "old owner cannot withdraw before reclaiming");
             h.assertTrue(visitorMenu.quickMove(0).isEmpty(), "unclaimed inventory cannot shift stock");
             h.assertValueEqual(target.maintenance().getItem(0).getCount(), 6, "blocked opens preserve stored stock");
 
@@ -747,7 +743,7 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             if (net.minecraft.network.chat.TextColor.fromLegacyFormat(net.minecraft.ChatFormatting.GRAY).equals(style.getColor()))
                 grayText.append(text);
             return java.util.Optional.<Boolean>empty();
-        }, net.minecraft.network.chat.Style.EMPTY);
+        }, false, net.minecraft.network.chat.Style.EMPTY);
         h.assertValueEqual(grayText.toString(), "(" + ticks + " ticks)", "parenthesized tick count is gray");
     }
 
@@ -762,11 +758,11 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         for (var line : icon.getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(h.getLevel()), player,
                 net.minecraft.world.item.TooltipFlag.NORMAL)) {
             h.assertFalse(line.visit((style, text) -> style.isItalic() ? java.util.Optional.of(true) : java.util.Optional.empty(),
-                    net.minecraft.network.chat.Style.EMPTY).isPresent(), "rendered menu tooltip has no italic text");
+                    false, net.minecraft.network.chat.Style.EMPTY).orElse(false), "rendered menu tooltip has no italic text");
         }
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 100)
+    @GameTest(maxTicks = 100)
     public void infoCardsRefreshAndKeepDetails(GameTestHelper h) {
         var mainPlayer = h.makeMockServerPlayerInLevel();
         var storagePlayer = h.makeMockServerPlayerInLevel();
@@ -775,10 +771,10 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         target.addOwner(storagePlayer.getUUID());
         var trusted = UUID.randomUUID();
         target.trust(trusted);
-        var profiles = h.getLevel().getServer().getProfileCache();
-        profiles.add(new com.mojang.authlib.GameProfile(mainPlayer.getUUID(), "CountdownOwner"));
-        profiles.add(new com.mojang.authlib.GameProfile(trusted, "CountdownTrusted"));
-        var savedIcon = new ItemStack(Items.STONE);
+        var profiles = h.getLevel().getServer().services().nameToIdCache();
+        profiles.add(new net.minecraft.server.players.NameAndId(mainPlayer.getUUID(), "CountdownOwner"));
+        profiles.add(new net.minecraft.server.players.NameAndId(trusted, "CountdownTrusted"));
+        var savedIcon = new ItemStack(GOMLBlocks.MAKESHIFT_CLAIM_ANCHOR.getSecond());
         savedIcon.set(DataComponents.CUSTOM_NAME, Component.literal("Saved anchor name"));
         savedIcon.set(DataComponents.LORE, new net.minecraft.world.item.component.ItemLore(java.util.List.of(Component.literal("Saved radius detail"))));
         target.internal_setIcon(savedIcon);
@@ -791,10 +787,13 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         var storage = new ClaimMaintenanceGui(storagePlayer, target);
         var start = target.maintenance().remainingTicks();
         var mainIcon = mainMenu.getSlot(0).getItem();
-        var storageIcon = storage.getSlot(13).getItemStack();
+        var storageIcon = storage.getGuiElement(13).getItemStack();
         h.assertValueEqual(displayedTicks(mainIcon), start, "main status includes exact remaining ticks");
         h.assertValueEqual(displayedTicks(storageIcon), start, "maintenance status uses the same remaining ticks");
-        h.assertTrue(mainIcon.has(DataComponents.HIDE_ADDITIONAL_TOOLTIP), "anchor tooltip cannot add a duplicate radius");
+        h.assertValueEqual(mainIcon.getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(h.getLevel()), mainPlayer,
+                net.minecraft.world.item.TooltipFlag.NORMAL).stream().filter(line -> line.getContents() instanceof
+                net.minecraft.network.chat.contents.TranslatableContents text && text.getKey().equals("text.goml.radius")).count(),
+                1L, "anchor tooltip shows the radius once");
         assertMainStatus(h, mainIcon);
         infoLine(storageIcon, "text.goml.maintenance.tier");
         infoLine(storageIcon, "text.goml.maintenance.cost");
@@ -807,12 +806,12 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
                     .anyMatch(line -> line.getString().equals("Saved radius detail")), "saved icon lore does not replace the current information");
         }
         for (int slot = 0; slot < 5; slot++) assertPlainTooltip(h, mainMenu.getSlot(slot).getItem(), mainPlayer);
-        for (int slot = 9; slot < storage.getSize(); slot++) assertPlainTooltip(h, storage.getSlot(slot).getItemStack(), storagePlayer);
+        for (int slot = 9; slot < storage.getSize(); slot++) assertPlainTooltip(h, storage.getGuiElement(slot).getItemStack(), storagePlayer);
         h.assertValueEqual(((net.minecraft.network.chat.contents.TranslatableContents) storageIcon.getHoverName().getContents()).getKey(), "text.goml.maintenance.active", "maintenance heading retains protection status");
         var entry = mainMenu.getSlot(3).getItem();
         h.assertTrue(entry.getOrDefault(DataComponents.LORE, net.minecraft.world.item.component.ItemLore.EMPTY).lines().isEmpty(), "maintenance entry has no detail lore");
-        h.assertValueEqual(entry.get(DataComponents.ITEM_NAME).getStyle().getColor(), net.minecraft.network.chat.TextColor.fromLegacyFormat(net.minecraft.ChatFormatting.WHITE), "maintenance entry uses the existing white button color");
-        h.assertValueEqual(mainIcon.get(DataComponents.ITEM_NAME).getStyle().getColor(), net.minecraft.network.chat.TextColor.fromLegacyFormat(net.minecraft.ChatFormatting.WHITE), "main information heading uses white");
+        h.assertValueEqual(entry.getHoverName().getStyle().getColor(), net.minecraft.network.chat.TextColor.fromLegacyFormat(net.minecraft.ChatFormatting.WHITE), "maintenance entry uses the existing white button color");
+        h.assertValueEqual(mainIcon.getHoverName().getStyle().getColor(), net.minecraft.network.chat.TextColor.fromLegacyFormat(net.minecraft.ChatFormatting.WHITE), "main information heading uses white");
         var remaining = infoLine(mainIcon, "text.goml.maintenance.remaining");
         h.assertValueEqual(remaining.getStyle().getColor(), net.minecraft.network.chat.TextColor.fromLegacyFormat(net.minecraft.ChatFormatting.GOLD), "countdown label uses gold");
         h.assertTrue(remaining.getString().contains("30 min 0 sec"), "partial seconds round up in the normal-time countdown");
@@ -825,16 +824,16 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             try {
                 h.assertTrue(mainPlayer.containerMenu == mainMenu && storage.isOpen(), "both status screens remain open");
                 var mainTicks = displayedTicks(mainMenu.getSlot(0).getItem());
-                var storageTicks = displayedTicks(storage.getSlot(13).getItemStack());
+                var storageTicks = displayedTicks(storage.getGuiElement(13).getItemStack());
                 h.assertTrue(mainTicks < start && storageTicks < start, "both open cards refresh while the claim ticks");
                 h.assertValueEqual(mainTicks, storageTicks, "both open cards show the same refreshed value");
                 assertGrayTicks(h, infoLine(mainMenu.getSlot(0).getItem(), "text.goml.maintenance.remaining"), mainTicks);
-                assertGrayTicks(h, infoLine(storage.getSlot(13).getItemStack(), "text.goml.maintenance.remaining"), storageTicks);
+                assertGrayTicks(h, infoLine(storage.getGuiElement(13).getItemStack(), "text.goml.maintenance.remaining"), storageTicks);
                 assertMainStatus(h, mainMenu.getSlot(0).getItem());
-                infoLine(storage.getSlot(13).getItemStack(), "text.goml.maintenance.cost");
-                infoLine(storage.getSlot(13).getItemStack(), "text.goml.maintenance.period");
+                infoLine(storage.getGuiElement(13).getItemStack(), "text.goml.maintenance.cost");
+                infoLine(storage.getGuiElement(13).getItemStack(), "text.goml.maintenance.period");
                 assertPlainTooltip(h, mainMenu.getSlot(0).getItem(), mainPlayer);
-                assertPlainTooltip(h, storage.getSlot(13).getItemStack(), storagePlayer);
+                assertPlainTooltip(h, storage.getGuiElement(13).getItemStack(), storagePlayer);
                 expire(target);
                 h.assertTrue(mainPlayer.containerMenu == mainPlayer.inventoryMenu && !storage.isOpen(), "expiration still closes both menus");
                 var expired = ClaimMaintenanceGui.timeRemaining(target);

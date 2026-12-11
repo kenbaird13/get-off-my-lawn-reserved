@@ -132,8 +132,8 @@ public class PlayerRecord {
             }
 
             // If name is still null, attempt to retrieve it from UserCache
-            server.getProfileCache().get(uuid).ifPresent(
-                profile -> this.name = profile.getName()
+            server.services().nameToIdCache().get(uuid).ifPresent(
+                profile -> this.name = profile.name()
             );
         }
     }

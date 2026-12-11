@@ -34,8 +34,8 @@ public abstract class FallingBlockEntityMixin extends Entity implements OriginOw
         return false;
     }
 
-    @Inject(method = "causeFallDamage", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;ceil(F)I", ordinal = 0), cancellable = true)
-    private void blockFallDamage(float fallDistance, float damagePerDistance, DamageSource damageSource, CallbackInfoReturnable<Boolean> cir) {
+    @Inject(method = "causeFallDamage", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;ceil(D)I", ordinal = 0), cancellable = true)
+    private void blockFallDamage(double fallDistance, float damagePerDistance, DamageSource damageSource, CallbackInfoReturnable<Boolean> cir) {
         if (this.level().isClientSide()) {
             return;
         }

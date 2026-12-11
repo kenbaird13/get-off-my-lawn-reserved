@@ -2,7 +2,7 @@
 
 This plan adds periodic item payments to Get Off My Lawn ReServed claims. Each anchor tier has its own payment item and interval. A persistent inventory funds payments; missing a payment disables protection and allows an eligible player to pay and take ownership, subject to placement and overlap restrictions.
 
-This document records the agreed feature behavior and implementation requirements. The intended target is Minecraft 1.21.1. The feature is implemented in this working tree; validation notes are recorded at the end.
+This document describes claim maintenance for Minecraft 26.4. Earlier validation notes are included for the 1.21.1 branch.
 
 ## Agreed behavior
 
@@ -86,18 +86,11 @@ Serialize occupied slots using Minecraft's item stack codec, retaining counts an
 
 Claims created or migrated while exempt retain `initialized = false` across saves and restarts until maintenance is first enabled. Existing initialized claims retain their countdown, overdue flag, and initialization marker while exempt. Disabling maintenance must not grant them a new grace interval when it is re-enabled.
 
-Cardinal Components 6.1.3 stores the `goml:claims` component with world/dimension saved data. For Minecraft 1.21.1 the paths are:
+Cardinal Components 8.2.0 stores `goml:claims` in each dimension’s saved data. The overworld uses `<world>/dimensions/minecraft/overworld/data/cardinal-components/world.dat`. Other dimensions use the same path with their own namespace and dimension ID.
 
-```text
-<world>/data/cardinal_world_components.dat                     # overworld
-<world>/DIM-1/data/cardinal_world_components.dat               # nether
-<world>/DIM1/data/cardinal_world_components.dat                # end
-<world>/dimensions/<namespace>/<dimension>/data/cardinal_world_components.dat
-```
+Minecraft’s world upgrade runs the file migration supplied by Cardinal Components. It moves the old `cardinal_world_components.dat` files from the 1.21.1 dimension data directories. Back up the world before upgrading. If both layouts already exist, check which files belong to the source world before proceeding. The migration will abort if the destination already exists.
 
-The overworld path was verified against a generated Minecraft 1.21.1 save. Maintenance belongs inside each existing claim record; no separate database or maintenance save file is required. Serialization uses registry-aware NBT codecs through the `NbtInput`/`NbtOutput` helpers and the CCA 6 world callbacks.
-
-Persist through the normal world-save lifecycle. In Cardinal Components 6.1.3, `ComponentPersistentState.isDirty()` always returns true; the real world-save test confirms that inventory and timer mutations are saved without an additional dirty-state notification. Do not write to disk on every tick. Normal shutdown and save/reload preserve the countdown; recovery after a crash is limited to the last successful world save, as with other claim data.
+Maintenance stays inside each claim record. The level component reads and writes registry-aware NBT through Minecraft’s `ValueInput` and `ValueOutput` APIs. In Cardinal Components 8.2.0, `CcaSaveData.isDirty()` always returns true. Normal world saves include the inventory and countdown without per-tick disk writes. Crash recovery is limited to the last successful world save.
 
 ## Tick processing and payment transitions
 
@@ -196,7 +189,7 @@ Paths below are relative to `src/main/java/draylar/goml/` unless stated otherwis
 | `ui/`, `other/ClaimCommand.java`, `other/PlaceholdersReg.java`, `compat/webmap/` | Revalidate access, reconcile reloads, report ownership and protection changes |
 | `src/main/resources/data/goml/lang/en_us.json`, `README.md` | Interface strings and configuration documentation |
 
-Implement state and serialization first, then ticking and protection, inventory and takeover, lifecycle integration, and finally documentation and validation. The implementation uses redirected vanilla slots with SGui 1.6.1+1.21.1. Its `quickMove` helper does not check source pickup permission itself, so the maintenance menu also guards that entry point explicitly. No additional runtime library is expected.
+The maintenance menu uses vanilla container slots with SGui 2.3.0 for 26.4. It checks access on both slot actions and `quickMove` to prevent stale menus from moving stock.
 
 ## Validation and acceptance criteria
 
@@ -225,9 +218,17 @@ The feature is complete when payment state survives saves, maintenance participa
 
 Implemented per-tier configuration and transactional reload, persistent nine-slot stock and tick state, active-only protection/augment queries, explicit takeover, revision-checked menus, upgrade preservation, and idempotent removal with persisted pending drops. Pending delivery waits for both terrain and entity data to load; a rejected item spawn remains queued. The feature never loads a chunk solely to deliver stock.
 
-The Fabric GameTest suite covers exact payment boundaries, exemption and migration, configuration validation, stock/state serialization, normal CCA world saves, unloaded ticking, takeover/trust clearing and repeated payment, overlap eligibility, inventory click paths, stale nested menus, actual anchor upgrades/destruction, overlapping flight grants on expiration, and deferred drop save/load/delivery. The save test reads the actual dimension component file after a normal server save; CCA 6 marks its component save data dirty automatically.
+The Fabric GameTest suite covers exact payment boundaries, exemption and migration, configuration validation, stock/state serialization, normal CCA world saves, unloaded ticking, takeover/trust clearing and repeated payment, overlap eligibility, inventory click paths, stale nested menus, actual anchor upgrades/destruction, overlapping flight grants on expiration, and deferred drop save/load/delivery. The save test reads the actual dimension component file after a normal server save.
 
-Initial 26.3 validation has been superseded by the requested Minecraft 1.21.1 port. Validation on 2026-10-13: `./gradlew build --offline --no-daemon` with JDK 21 completed successfully, including all 20 required GameTests (19 maintenance/menu/interaction tests plus a test that loads and crafts every survival recipe). `git diff --check` passed, maintenance translation keys were checked, and the production JAR was verified to include the feature classes without the test classes.
+### Minecraft 26.4 validation
+
+The Java 25 build passed all 35 required GameTests, including offline player commands and the 24 survival crafting recipes. The `runDedicatedServerTest` task starts the packaged JAR on Fabric Loader 0.20.1, exercises console commands, saves, and restarts the same world. A claim in an unloaded chunk pays once, retains seven diamonds in its original slot, and resumes its countdown after restart. The test also checks ownership, trust, claim bounds, Radar, and pending drops. Polymer `0.19.0+26.4-rc-1` logged a warning about a missing `ArgumentNodeStub` mixin target. Client login, rendering, and live map integrations still need manual checks.
+
+A migration check used copies of the 1.21.1 test level metadata and dimension component files. The upgraded overworld claim retained its position and both owners, and its maintenance countdown continued across another server start. This fixture had empty payment storage. Separate GameTests cover item persistence.
+
+### Historical validation for Minecraft 1.21.1
+
+Validation on 2026-10-13: `./gradlew build --offline --no-daemon` with JDK 21 completed successfully, including all 20 required GameTests (19 maintenance/menu/interaction tests plus a test that loads and crafts every survival recipe). `git diff --check` passed, maintenance translation keys were checked, and the production JAR was verified to include the feature classes without the test classes.
 
 The remapped release JAR also passed a production Fabric bootstrap check on Minecraft 1.21.1 with Java 21, using `--initSettings`. This checked the packaged metadata, bundled dependencies, and remapped mixins outside the development environment. Client rendering and live BlueMap/Dynmap integration have not been manually exercised. Automated coverage does not establish correctness of every third-party protection integration or every overlap scenario. Protection precedence and PvP defects in the separate [deferred upstream bugfixes](deferred-upstream-bugfixes.md) remain outstanding; its augment reconciliation and cleanup findings were subsequently fixed.
 

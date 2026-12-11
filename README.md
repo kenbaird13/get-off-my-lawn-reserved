@@ -5,7 +5,9 @@ This mod works fully server side (no client mod required!) while being compatibl
 
 This project is a fork [Get Off My Lawn by Draylar](https://github.com/Draylar/get-off-my-lawn), with focus on improving and building on top of the original.
 
-This working tree targets **Minecraft 1.21.1** with Java 21, Fabric API for 1.21.1, and Polymer 0.9.x for 1.21.1. The built JAR declares that exact Minecraft version. Check `minecraft_version` in `gradle.properties` when building another branch.
+This branch targets **Minecraft 26.4** and requires **Java 25**. Install Fabric Loader 0.20.1 or newer, Fabric API and Polymer on the server. The tested versions are Fabric API `0.169.1+26.4` and Polymer `0.19.0+26.4-rc-1`.
+
+Back up the world before upgrading. Cardinal Components moves the older per-dimension claim files to `dimensions/<namespace>/<dimension>/data/cardinal-components/world.dat` during the world upgrade. Servers with custom permissions should check their grants against Fabric's Permission API. The mod uses identifiers such as `goml:command/admin` and `goml:claim_limit`.
 
 
 # Video Showcase
@@ -94,7 +96,9 @@ To upgrade your claim, place an Anchor Augment next to the core Claim Anchor. An
 - Explosion Controller: Allows toggling explosion protection
 
 ## Config:
-You can find config file in `./config/getoffmylawn.json`. To reload it, just type `/goml admin reload` in chat/console.
+The config file is `./config/getoffmylawn.json`. Reload it with `/goml admin reload` in chat or `goml admin reload` in the server console.
+
+The console also supports `goml admin updateallclaims` and `goml admin escape <player>`. Commands that require a player, such as `goml admin general`, return Minecraft's “A player is required to run this command here” error.
 
 ```json5
 {
@@ -151,9 +155,13 @@ You can find config file in `./config/getoffmylawn.json`. To reload it, just typ
 
 ## Building and testing
 
-Use JDK 21 and run `./gradlew build`. The build includes server-side Fabric GameTests for maintenance payments, save/load, takeover, inventory interactions, stale menus, upgrades, flight expiration, deferred drops, augment persistence and cleanup, permission/settings reconciliation, Radar notifications, matching protection/map bounds, nested configuration validation, restored team trust, and all 24 survival crafting recipes. Run `./gradlew runGameTest` to run the game tests separately. Test code lives in `src/gametest` and is not packaged in the production mod. Install the remapped `build/libs/goml-1.22.0+1.21.1.jar`; the file in `build/devlibs` is for development.
+Use JDK 25 and run `./gradlew build`. Install `build/libs/goml-1.23.0+26.4.jar` in the server’s `mods` directory.
 
-Client presentation and installed BlueMap/Dynmap integrations still need manual gameplay checks. The maintenance design and validation notes are in [the design document](docs/claim-maintenance-design.md).
+The build includes server-side Fabric GameTests for maintenance payments, save/load, takeover, inventory interactions, stale menus, upgrades, flight expiration, deferred drops, augment persistence and cleanup, permission/settings reconciliation, Radar notifications, matching protection/map bounds, nested configuration validation, restored team trust, and all 24 survival crafting recipes. Run `./gradlew runGameTest` to run the game tests separately. Test code lives in `src/gametest` and is not packaged in the production mod.
+
+Run `./gradlew runDedicatedServerTest` to test the packaged JAR on a dedicated Fabric server. The test writes `eula=true` and creates a fresh world under `build/run/dedicatedServerTest`. It binds to loopback, checks console commands, saves, stops, and restarts the same world. It verifies that a claim in an unloaded chunk retains its bounds, owners, trust, Radar, maintenance stock, and countdown, and that pending drops survive. CI runs `./gradlew build runDedicatedServerTest` before publishing.
+
+Client login, presentation, and installed BlueMap/Dynmap integrations still need manual gameplay checks. The maintenance design and validation notes are in [the design document](docs/claim-maintenance-design.md).
 
 ## License
 *Get Off My Lawn ReServed* is available under the MIT license. The project, code, and assets found in this repository are available for free public use (as long as credited).

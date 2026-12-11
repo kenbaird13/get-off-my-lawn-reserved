@@ -6,15 +6,9 @@
     "PMP"
   ],
   "key": {
-    "P": {
-      "item": "minecraft:paper"
-    },
-    "M": {
-      "item": "minecraft:map"
-    },
-    "D": {
-      "item": "minecraft:daylight_detector"
-    }
+    "P": "minecraft:paper",
+    "M": "minecraft:map",
+    "D": "minecraft:daylight_detector"
   },
   "result": {
     "id": "goml:radar",

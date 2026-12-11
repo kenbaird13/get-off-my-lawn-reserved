@@ -6,8 +6,8 @@ import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import draylar.goml.other.nbt.NbtInput;
-import draylar.goml.other.nbt.NbtOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 /** Claim-owned stock and tick state; independent of the anchor's chunk or block entity. */
 public final class ClaimMaintenance extends SimpleContainer {
@@ -65,7 +65,7 @@ public final class ClaimMaintenance extends SimpleContainer {
         return false;
     }
 
-    public void writeData(NbtOutput out) {
+    public void writeData(ValueOutput out) {
         out.putInt("Version", 1);
         out.putBoolean("Initialized", initialized);
         out.putLong("RemainingTicks", remainingTicks);
@@ -80,7 +80,7 @@ public final class ClaimMaintenance extends SimpleContainer {
         }
     }
 
-    public void readData(NbtInput in) {
+    public void readData(ValueInput in) {
         clearContent();
         initialized = in.getBooleanOr("Initialized", false);
         overdue = in.getBooleanOr("Overdue", false);

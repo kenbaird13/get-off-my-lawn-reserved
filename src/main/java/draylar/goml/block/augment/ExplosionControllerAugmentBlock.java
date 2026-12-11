@@ -33,7 +33,7 @@ public class ExplosionControllerAugmentBlock extends ClaimAugmentBlock {
 
         var gui = new draylar.goml.ui.ClaimGui(claim, MenuType.HOPPER, player, true) {
             @Override
-            public void onManualClose() {
+            public void onUserClose() {
                 if (closeCallback != null && hasAccess()) {
                     closeCallback.run();
                 }

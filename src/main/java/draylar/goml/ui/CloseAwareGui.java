@@ -4,7 +4,7 @@ import eu.pb4.sgui.api.gui.SimpleGui;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MenuType;
 
-/** Keeps user close callbacks separate from revision invalidation in SGui 1.6. */
+/** Keeps user close callbacks separate from revision invalidation in SGui. */
 public class CloseAwareGui extends SimpleGui {
     private boolean programmaticClose;
     private boolean closing;
@@ -13,23 +13,23 @@ public class CloseAwareGui extends SimpleGui {
         super(type, player, includePlayer);
     }
 
-    /** The argument indicates a user close; SGui 1.6 itself uses it for handler removal. */
+    /** The argument indicates a user close; SGui itself uses it for handler removal. */
     @Override public void close(boolean manual) {
         if (closing) return;
         closing = true;
         programmaticClose = !manual;
         try {
             if (isOpen()) super.close(false);
-            else if (manual) onClose();
+            else if (manual) onManualClose();
         } finally {
             closing = false;
             programmaticClose = false;
         }
     }
 
-    @Override public void onClose() {
-        if (!programmaticClose) onManualClose();
+    @Override public void onManualClose() {
+        if (!programmaticClose) onUserClose();
     }
 
-    public void onManualClose() {}
+    public void onUserClose() {}
 }

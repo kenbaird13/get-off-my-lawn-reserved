@@ -12,8 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import draylar.goml.other.nbt.NbtInput;
-import draylar.goml.other.nbt.NbtOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.Nullable;
 
 public class WorldClaimComponent implements ClaimComponent {
@@ -58,7 +58,7 @@ public class WorldClaimComponent implements ClaimComponent {
         var iterator = pendingDrops.iterator();
         while (iterator.hasNext()) {
             var drop = iterator.next();
-            if (!level.hasChunkAt(drop.origin()) || !level.areEntitiesLoaded(new ChunkPos(drop.origin()).toLong())) continue;
+            if (!level.hasChunkAt(drop.origin()) || !level.areEntitiesLoaded(ChunkPos.pack(drop.origin()))) continue;
             for (var stack : drop.stacks()) {
                 if (stack.isEmpty()) continue;
                 var entity = new ItemEntity(level, drop.origin().getX() + 0.5, drop.origin().getY() + 0.5,
@@ -72,16 +72,7 @@ public class WorldClaimComponent implements ClaimComponent {
     }
 
     @Override
-    public void readFromNbt(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
-        readData(new NbtInput(tag, registries));
-    }
-
-    @Override
-    public void writeToNbt(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
-        writeData(new NbtOutput(tag, registries));
-    }
-
-    public void readData(NbtInput view) {
+    public void readData(ValueInput view) {
         pendingDrops.clear();
         for (var drop : view.childrenListOrEmpty("PendingMaintenanceDrops")) {
             var stacks = new ArrayList<ItemStack>();
@@ -89,7 +80,7 @@ public class WorldClaimComponent implements ClaimComponent {
             if (!stacks.isEmpty()) pendingDrops.add(new PendingDrop(BlockPos.of(drop.getLongOr("Pos", 0)), stacks));
         }
         this.claims = RTreeMap.create(new ConfigurationBuilder().star().build(), ClaimBox::rtree3iBox);
-        var world = this.world.dimension().location();
+        var world = this.world.dimension().identifier();
 
         var version = view.getIntOr("Version", 0);
         var nbtList = view.childrenListOrEmpty("Claims");
@@ -121,11 +112,11 @@ public class WorldClaimComponent implements ClaimComponent {
         }
     }
 
-    public void writeData(NbtOutput view) {
+    @Override
+    public void writeData(ValueOutput view) {
         var nbtListClaims = view.childrenList("Claims");
         view.putInt("Version", 1);
         claims.values().forEach(claim -> claim.writeData(nbtListClaims.addChild()));
-        // CCA 6's ComponentPersistentState.isDirty() always returns true: the normal world save includes mutations.
         var drops = view.childrenList("PendingMaintenanceDrops");
         for (var drop : pendingDrops) {
             var out = drops.addChild();
@@ -137,7 +128,7 @@ public class WorldClaimComponent implements ClaimComponent {
 
     @Nullable
     @Deprecated
-    public ClaimBox boxFromTag(NbtInput tag) {
+    public ClaimBox boxFromTag(ValueInput tag) {
         return ClaimBox.readData(tag, 0);
     }
 }

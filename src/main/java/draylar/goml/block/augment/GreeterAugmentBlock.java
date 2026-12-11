@@ -46,14 +46,14 @@ public class GreeterAugmentBlock extends ClaimAugmentBlock {
 
         var ui = new draylar.goml.ui.CloseAwareAnvilGui(player, false) {
             private boolean hasAccess() { return claim.canManage(player) && claim.accessRevision() == revision; }
-            @Override public boolean onAnyClick(int index, eu.pb4.sgui.api.ClickType type, net.minecraft.world.inventory.ClickType action) {
+            @Override public boolean onAnyClick(int index, eu.pb4.sgui.api.ClickType type, net.minecraft.world.inventory.ContainerInput action) {
                 if (!hasAccess()) { close(false); return false; }
                 return super.onAnyClick(index, type, action);
             }
             @Override public void onTick() { if (!hasAccess()) close(false); }
-            @Override public void onClose() { claim.unregisterMenu(this); super.onClose(); }
+            @Override public void onManualClose() { claim.unregisterMenu(this); super.onManualClose(); }
             @Override
-            public void onManualClose() {
+            public void onUserClose() {
                 if (closeCallback != null && hasAccess()) {
                     closeCallback.run();
                 }

@@ -24,7 +24,7 @@ public final class ClaimPlacement {
             var count = ClaimUtils.getClaimsOwnedBy(world, player.getUUID())
                     .filter(x -> x.getValue() != target && x.getValue().getType() != GOMLBlocks.ADMIN_CLAIM_ANCHOR.getFirst()).count();
             var general = FabricPermissionBridge.checkPermissionInteger(player, id("claim_limit"));
-            var dimension = world.dimension().location();
+            var dimension = world.dimension().identifier();
             var specific = FabricPermissionBridge.checkPermissionInteger(player,
                     id("claim_limit/" + dimension.getNamespace() + "/" + dimension.getPath()));
             int max = specific.orElse(general.orElse(GetOffMyLawn.CONFIG.maxClaimsPerPlayer));

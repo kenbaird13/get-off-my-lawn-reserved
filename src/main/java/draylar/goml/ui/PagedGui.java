@@ -2,8 +2,9 @@ package draylar.goml.ui;
 
 import draylar.goml.registry.GOMLTextures;
 import eu.pb4.sgui.api.elements.GuiElement;
+import eu.pb4.sgui.api.elements.SimpleGuiElement;
+import eu.pb4.sgui.api.elements.GuiElementBuilderCreator;
 import eu.pb4.sgui.api.elements.GuiElementBuilder;
-import eu.pb4.sgui.api.elements.GuiElementBuilderInterface;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
@@ -48,12 +49,12 @@ public abstract class PagedGui extends CloseAwareGui {
         return super.open();
     }
 
-    @Override public void onClose() {
+    @Override public void onManualClose() {
         if (boundClaim != null) boundClaim.unregisterMenu(this);
-        super.onClose();
+        super.onManualClose();
     }
 
-    @Override public boolean onAnyClick(int index, eu.pb4.sgui.api.ClickType type, net.minecraft.world.inventory.ClickType action) {
+    @Override public boolean onAnyClick(int index, eu.pb4.sgui.api.ClickType type, net.minecraft.world.inventory.ContainerInput action) {
         if (!hasClaimAccess()) { close(false); return false; }
         return super.onAnyClick(index, type, action);
     }
@@ -75,7 +76,7 @@ public abstract class PagedGui extends CloseAwareGui {
     }
 
     @Override
-    public void onManualClose() {
+    public void onUserClose() {
         if (this.closeCallback != null && !ignoreCloseCallback && hasClaimAccess()) {
             this.closeCallback.run();
         }
@@ -112,7 +113,7 @@ public abstract class PagedGui extends CloseAwareGui {
             if (element.element() != null) {
                 this.setSlot(i, element.element());
             } else if (element.slot() != null) {
-                this.setSlotRedirect(i, element.slot());
+                this.setSlot(i, element.slot());
             }
         }
 
@@ -126,7 +127,7 @@ public abstract class PagedGui extends CloseAwareGui {
             if (navElement.elementSupplier != null) {
                 this.setSlot(i + PAGE_SIZE, navElement.element());
             } else if (navElement.slot != null) {
-                this.setSlotRedirect(i + PAGE_SIZE, navElement.slot);
+                this.setSlot(i + PAGE_SIZE, navElement.slot);
             }
         }
     }
@@ -156,19 +157,19 @@ public abstract class PagedGui extends CloseAwareGui {
         };
     }
 
-    public record DisplayElement(@Nullable Supplier<eu.pb4.sgui.api.elements.GuiElementInterface> elementSupplier, @Nullable Slot slot) {
-        private static final DisplayElement EMPTY = DisplayElement.of(new GuiElement(ItemStack.EMPTY, GuiElement.EMPTY_CALLBACK));
+    public record DisplayElement(@Nullable Supplier<GuiElement> elementSupplier, @Nullable Slot slot) {
+        private static final DisplayElement EMPTY = DisplayElement.of(new SimpleGuiElement(ItemStack.EMPTY, GuiElement.EMPTY_CALLBACK));
         private static final DisplayElement FILLER = DisplayElement.of(
-                new GuiElementBuilder(Items.WHITE_STAINED_GLASS_PANE)
+                new GuiElementBuilder(Items.STAINED_GLASS_PANE.white())
                         .setName(Component.empty())
                         .hideTooltip()
         );
 
-        public static DisplayElement of(eu.pb4.sgui.api.elements.GuiElementInterface element) {
+        public static DisplayElement of(GuiElement element) {
             return new DisplayElement(() -> element, null);
         }
 
-        public static DisplayElement of(GuiElementBuilderInterface<?> element) {
+        public static DisplayElement of(GuiElementBuilderCreator<?> element) {
             return new DisplayElement(element::build, null);
         }
 
@@ -182,7 +183,7 @@ public abstract class PagedGui extends CloseAwareGui {
                         new GuiElementBuilder(Items.PLAYER_HEAD)
                                 .setName(Component.translatable("text.goml.gui.next_page").withStyle(ChatFormatting.WHITE))
                                 .hideDefaultTooltip()
-                                .setSkullOwner(GOMLTextures.GUI_NEXT_PAGE)
+                                .setProfileSkinTexture(GOMLTextures.GUI_NEXT_PAGE)
                                 .setCallback(() -> {
                                     playClickSound(gui.player);
                                     gui.nextPage();
@@ -193,7 +194,7 @@ public abstract class PagedGui extends CloseAwareGui {
                         new GuiElementBuilder(Items.PLAYER_HEAD)
                                 .setName(Component.translatable("text.goml.gui.next_page").withStyle(ChatFormatting.DARK_GRAY))
                                 .hideDefaultTooltip()
-                                .setSkullOwner(GOMLTextures.GUI_NEXT_PAGE_BLOCKED)
+                                .setProfileSkinTexture(GOMLTextures.GUI_NEXT_PAGE_BLOCKED)
                 );
             }
         }
@@ -204,7 +205,7 @@ public abstract class PagedGui extends CloseAwareGui {
                         new GuiElementBuilder(Items.PLAYER_HEAD)
                                 .setName(Component.translatable("text.goml.gui.previous_page").withStyle(ChatFormatting.WHITE))
                                 .hideDefaultTooltip()
-                                .setSkullOwner(GOMLTextures.GUI_PREVIOUS_PAGE)
+                                .setProfileSkinTexture(GOMLTextures.GUI_PREVIOUS_PAGE)
                                 .setCallback(() -> {
                                     playClickSound(gui.player);
                                     gui.previousPage();
@@ -215,7 +216,7 @@ public abstract class PagedGui extends CloseAwareGui {
                         new GuiElementBuilder(Items.PLAYER_HEAD)
                                 .setName(Component.translatable("text.goml.gui.previous_page").withStyle(ChatFormatting.DARK_GRAY))
                                 .hideDefaultTooltip()
-                                .setSkullOwner(GOMLTextures.GUI_PREVIOUS_PAGE_BLOCKED)
+                                .setProfileSkinTexture(GOMLTextures.GUI_PREVIOUS_PAGE_BLOCKED)
                 );
             }
         }
@@ -229,14 +230,14 @@ public abstract class PagedGui extends CloseAwareGui {
         }
 
 
-        public eu.pb4.sgui.api.elements.GuiElementInterface element() {
+        public GuiElement element() {
             return Objects.requireNonNull(this.elementSupplier).get();
         }
     }
 
     public static final void playClickSound(ServerPlayer player) {
         player.connection.send(new ClientboundSoundEntityPacket(
-                SoundEvents.UI_BUTTON_CLICK, SoundSource.MASTER, player,1, 1, player.getRandom().nextLong()
+                SoundEvents.UI_BUTTON_CLICK, SoundSource.UI, player,1, 1, player.getRandom().nextLong()
         ));
     }
 }

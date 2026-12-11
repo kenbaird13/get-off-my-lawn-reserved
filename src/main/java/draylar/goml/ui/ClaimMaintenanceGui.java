@@ -23,7 +23,7 @@ public final class ClaimMaintenanceGui extends ClaimGui {
         setTitle(Component.translatable("text.goml.maintenance.title").withStyle(style -> style.withItalic(false)));
         for (int i = 0; i < getSize(); i++) setSlot(i, PagedGui.DisplayElement.filler().element());
         for (int i = 0; i < ClaimMaintenance.SIZE; i++) {
-            setSlotRedirect(i, new Slot(claim.maintenance(), i, 0, 0) {
+            setSlot(i, new Slot(claim.maintenance(), i, 0, 0, Slot.Section.CONTAINER) {
                 @Override public boolean mayPlace(ItemStack stack) {
                     return canUseStorage() && stack.is(claim.maintenanceRule().item());
                 }

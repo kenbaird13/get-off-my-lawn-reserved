@@ -4,7 +4,7 @@ import draylar.goml.GetOffMyLawn;
 import draylar.goml.registry.GOMLBlocks;
 import eu.pb4.common.protection.api.ProtectionProvider;
 import net.minecraft.core.BlockPos;
-import com.mojang.authlib.GameProfile;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
@@ -35,7 +35,7 @@ public final class GomlProtectionProvider implements ProtectionProvider {
     }
 
     @Override
-    public boolean canBreakBlock(Level world, BlockPos pos,GameProfile profile, @Nullable Player player) {
+    public boolean canBreakBlock(Level world, BlockPos pos, NameAndId profile, @Nullable Player player) {
         if (world.getServer() == null) {
             return true;
         }
@@ -44,12 +44,12 @@ public final class GomlProtectionProvider implements ProtectionProvider {
             return ClaimUtils.canModify(world, pos, player);
         } else {
             var claims = ClaimUtils.getActiveClaimsAt(world, pos);
-            return claims.isEmpty() || claims.anyMatch((c) -> c.getValue().hasPermission(profile.getId()));
+            return claims.isEmpty() || claims.anyMatch((c) -> c.getValue().hasPermission(profile.id()));
         }
     }
 
     @Override
-    public boolean canExplodeBlock(Level world, BlockPos pos, Explosion explosion, GameProfile profile, @Nullable Player player) {
+    public boolean canExplodeBlock(Level world, BlockPos pos, Explosion explosion, NameAndId profile, @Nullable Player player) {
         if (world.getServer() == null) {
             return true;
         }
@@ -57,12 +57,12 @@ public final class GomlProtectionProvider implements ProtectionProvider {
     }
 
     @Override
-    public boolean canPlaceBlock(Level world, BlockPos pos, GameProfile profile, @Nullable Player player) {
+    public boolean canPlaceBlock(Level world, BlockPos pos, NameAndId profile, @Nullable Player player) {
         return this.canBreakBlock(world, pos, profile, player);
     }
 
     @Override
-    public boolean canInteractBlock(Level world, BlockPos pos, GameProfile profile, @Nullable Player player) {
+    public boolean canInteractBlock(Level world, BlockPos pos, NameAndId profile, @Nullable Player player) {
         if (world.getServer() == null) {
             return true;
         }
@@ -70,7 +70,7 @@ public final class GomlProtectionProvider implements ProtectionProvider {
     }
 
     @Override
-    public boolean canInteractEntity(Level world, Entity entity, GameProfile profile, @Nullable Player player) {
+    public boolean canInteractEntity(Level world, Entity entity, NameAndId profile, @Nullable Player player) {
         if (world.getServer() == null) {
             return true;
         }
@@ -78,7 +78,7 @@ public final class GomlProtectionProvider implements ProtectionProvider {
     }
 
     @Override
-    public boolean canDamageEntity(Level world, Entity entity, GameProfile profile, @Nullable Player player) {
+    public boolean canDamageEntity(Level world, Entity entity, NameAndId profile, @Nullable Player player) {
         if (world.getServer() == null) {
             return true;
         }
@@ -105,8 +105,8 @@ public final class GomlProtectionProvider implements ProtectionProvider {
                         obj.setValue(switch (claim.getData(GOMLBlocks.PVP_ARENA.getFirst().key)) {
                             case EVERYONE -> true;
                             case DISABLED -> player != null && ClaimUtils.isInAdminMode(player);
-                            case TRUSTED -> claim.hasPermission(profile.getId()) && claim.hasPermission(attackedPlayer);
-                            case UNTRUSTED -> !claim.hasPermission(profile.getId()) && !claim.hasPermission(attackedPlayer);
+                            case TRUSTED -> claim.hasPermission(profile.id()) && claim.hasPermission(attackedPlayer);
+                            case UNTRUSTED -> !claim.hasPermission(profile.id()) && !claim.hasPermission(attackedPlayer);
                         });
                     });
 
