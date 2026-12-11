@@ -8,6 +8,7 @@
     "fabric-gametest": [
       "draylar.goml.MaintenanceTests",
       "draylar.goml.RecipeTests",
+      "draylar.goml.RadarTests",
       "draylar.goml.ClaimRegressionTests"
     ],
     "main": [

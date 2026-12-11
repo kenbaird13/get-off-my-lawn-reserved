@@ -43,6 +43,8 @@ By default, each non-admin claim consumes **one diamond every 30 minutes (36000 
 
 Open the anchor's maintenance menu to stock payments. The inventory opens only for owners or players in admin mode while the claim is protected. They can deposit and withdraw; trusted players do not receive storage access. New deposits must match the tier's configured payment item. Old items left after an upgrade or rule change can still be withdrawn.
 
+The maintenance button and status icon show the payment item configured for the claim's tier.
+
 If stock runs out at a deadline, the claim becomes overdue and loses protection and augment effects. Its boundaries, owners, settings, and inventory remain saved. An eligible player can **right-click the anchor while holding its configured payment item** to consume one item from the hand used to click. That player becomes the sole owner, previous player/group trust is cleared, and protection resumes for a full interval. Remaining stock transfers with the claim. An expired anchor keeps its menus closed and displays "This claim is expired, right click with {item name} to take ownership" when opened without payment. Successful payment opens maintenance storage for the new owner. Adding stock alone does not recover an overdue claim, and hoppers are not supported.
 
 Payment eligibility follows new-claim placement rules, including claim limits and blacklists. If claims overlap, only an existing owner of the overdue claim may pay, and normal same-owner overlap rules must also allow it. The extra ownership requirement has no admin bypass. Other active claims still protect their areas.
@@ -81,6 +83,7 @@ To upgrade your claim, place an Anchor Augment next to the core Claim Anchor. An
 - Ender Binding: Prevents Endermen from teleporting
 - Villager Core: Prevents Zombies from damaging Villagers
 - Greeter: MOTD to visitors
+- Radar: Alerts online owners, trusted players, and trusted group members when a player without access enters. Alerts include the visitor's name, claim position, and dimension, and reach recipients anywhere on the server. Players in admin mode do not trigger alerts. Like other augments, Radar stops working when the claim is overdue or the augment is disabled.
 - Angelic Aura: Regen to all players inside region
 - Withering Seal: Prevents wither status effect
 - Force Field: non-whitelisted players get launched out of the claim
@@ -121,6 +124,7 @@ You can find config file in `./config/getoffmylawn.json`. To reload it, just typ
     "goml:lake_spirit_grace": true,
     "goml:angelic_aura": true,
     "goml:greeter": true,
+    "goml:radar": true,
     "goml:force_field": true,
     "goml:village_core": true,
     "goml:withering_seal": true,
@@ -147,7 +151,7 @@ You can find config file in `./config/getoffmylawn.json`. To reload it, just typ
 
 ## Building and testing
 
-Use JDK 21 and run `./gradlew build`. The build includes server-side Fabric GameTests for maintenance payments, save/load, takeover, inventory interactions, stale menus, upgrades, flight expiration, deferred drops, augment persistence and cleanup, permission/settings reconciliation, matching protection/map bounds, nested configuration validation, restored team trust, and all 23 survival crafting recipes. Run `./gradlew runGameTest` to run the game tests separately. Test code lives in `src/gametest` and is not packaged in the production mod. Install the remapped `build/libs/goml-1.22.0+1.21.1.jar`; the file in `build/devlibs` is for development.
+Use JDK 21 and run `./gradlew build`. The build includes server-side Fabric GameTests for maintenance payments, save/load, takeover, inventory interactions, stale menus, upgrades, flight expiration, deferred drops, augment persistence and cleanup, permission/settings reconciliation, Radar notifications, matching protection/map bounds, nested configuration validation, restored team trust, and all 24 survival crafting recipes. Run `./gradlew runGameTest` to run the game tests separately. Test code lives in `src/gametest` and is not packaged in the production mod. Install the remapped `build/libs/goml-1.22.0+1.21.1.jar`; the file in `build/devlibs` is for development.
 
 Client presentation and installed BlueMap/Dynmap integrations still need manual gameplay checks. The maintenance design and validation notes are in [the design document](docs/claim-maintenance-design.md).
 

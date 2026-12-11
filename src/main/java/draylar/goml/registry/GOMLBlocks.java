@@ -40,6 +40,7 @@ public class GOMLBlocks {
     public static final Pair<ClaimAugmentBlock, Item> WITHERING_SEAL = register("withering_seal", (s) -> new WitheringSealAugmentBlock(s.destroyTime(10).explosionResistance(3600000.0F), GOMLTextures.WITHERING_SEAL), 2);
     public static final Pair<ClaimAugmentBlock, Item> CHAOS_ZONE = register("chaos_zone", (s) -> new ChaosZoneAugmentBlock(s.destroyTime(10).explosionResistance(3600000.0F), GOMLTextures.CHAOS_ZONE), 2);
     public static final Pair<ClaimAugmentBlock, Item> GREETER = register("greeter", (s) -> new GreeterAugmentBlock(s.destroyTime(10).explosionResistance(3600000.0F), GOMLTextures.GREETER), 2);
+    public static final Pair<ClaimAugmentBlock, Item> RADAR = register("radar", (s) -> new RadarAugmentBlock(s.destroyTime(10).explosionResistance(3600000.0F), GOMLTextures.FORCE_FIELD), 2);
     public static final Pair<SelectiveClaimAugmentBlock, Item> PVP_ARENA = register("pvp_arena", (s) -> new SelectiveClaimAugmentBlock("pvp_arena", s.destroyTime(10).explosionResistance(3600000.0F), GOMLTextures.PVP_ARENA), 2);
     public static final Pair<ClaimAugmentBlock, Item> EXPLOSION_CONTROLLER = register("explosion_controller", (s) -> new ExplosionControllerAugmentBlock(s.destroyTime(10).explosionResistance(3600000.0F), GOMLTextures.EXPLOSION_CONTROLLER), 2);
 

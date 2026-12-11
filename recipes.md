@@ -56,6 +56,15 @@
 ## PvP Arena
 ![](recipes/pvp_arena.png)
 
+## Radar
+
+Craft one Radar with a daylight detector in the center, four empty maps on the edges, and four pieces of paper in the corners:
+
+| Paper | Empty Map | Paper |
+| --- | --- | --- |
+| Empty Map | Daylight Detector | Empty Map |
+| Paper | Empty Map | Paper |
+
 ## Village Core
 ![](recipes/village_core.png)
 

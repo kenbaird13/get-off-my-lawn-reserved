@@ -405,8 +405,10 @@ public class Claim {
             @Override
             public void onTick() {
                 super.onTick();
-                if (isOpen() && ++displayTicks % 20 == 0)
+                if (isOpen() && ++displayTicks % 20 == 0) {
                     setSlot(0, claim.infoButton());
+                    setSlot(3, claim.maintenanceButton(player));
+                }
             }
         };
         gui.setTitle(Component.translatable("text.goml.gui.claim.title").withStyle(style -> style.withItalic(false)));
@@ -430,10 +432,7 @@ public class Claim {
                 })
         );
 
-        gui.addSlot(new GuiElementBuilder(Items.CHEST)
-                .setName(Component.translatable("text.goml.maintenance.title").withStyle(ChatFormatting.WHITE).withStyle(style -> style.withItalic(false)))
-                .hideDefaultTooltip()
-                .setCallback(() -> new ClaimMaintenanceGui(player, this)));
+        gui.addSlot(maintenanceButton(player));
 
         if (this.type == GOMLBlocks.ADMIN_CLAIM_ANCHOR.getFirst() && ClaimUtils.isInAdminMode(player)) {
             gui.addSlot(new GuiElementBuilder(Items.PLAYER_HEAD)
@@ -451,6 +450,13 @@ public class Claim {
         }
 
         gui.open();
+    }
+
+    private GuiElementBuilder maintenanceButton(ServerPlayer player) {
+        return new GuiElementBuilder(maintenanceRule().item())
+                .setName(Component.translatable("text.goml.maintenance.title").withStyle(ChatFormatting.WHITE).withStyle(style -> style.withItalic(false)))
+                .hideDefaultTooltip()
+                .setCallback(() -> new ClaimMaintenanceGui(player, this));
     }
 
     private GuiElementBuilder infoButton() {

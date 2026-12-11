@@ -13,6 +13,7 @@
    "goml:village_core",
    "goml:withering_seal",
    "goml:chaos_zone",
+    "goml:radar",
     "goml:force_field",
     "goml:explosion_controller",
     "goml:pvp_arena"

@@ -47,6 +47,11 @@
   "block.goml.greeter.description.1": "Sends message to players",
   "block.goml.greeter.description.2": "entering your claim.",
 
+  "block.goml.radar": "Radar",
+  "block.goml.radar.description.1": "Alerts players with claim access",
+  "block.goml.radar.description.2": "when an untrusted player enters.",
+  "text.goml.radar.alert": "Radar: %s entered your claim at %s (%s).",
+
   "block.goml.pvp_arena": "PvP Arena",
   "block.goml.pvp_arena.description.1": "Toggle ability for players",
   "block.goml.pvp_arena.description.2": "to fight between each other.",

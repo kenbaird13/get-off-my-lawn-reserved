@@ -1,5 +1,6 @@
 package draylar.goml;
 
+import com.mojang.serialization.Codec;
 import draylar.goml.api.*;
 import draylar.goml.cca.WorldClaimComponent;
 import draylar.goml.config.BaseGson;
@@ -13,8 +14,11 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
 import draylar.goml.other.nbt.NbtInput;
 import draylar.goml.other.nbt.NbtOutput;
 
@@ -196,7 +200,10 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             component.writeToNbt(saved.buildResult(), h.getLevel().registryAccess());
             var restored = new WorldClaimComponent(h.getLevel());
             restored.readData(input(h, saved.buildResult()));
-            restored.getClaims().values().forEach(c -> h.assertTrue(c.maintenance().isOverdue(), "component restores overdue state"));
+            var restoredClaims = restored.getClaims().values().filter(c -> c.getOrigin().equals(claim.getOrigin()))
+                    .collect(java.util.stream.Collectors.toList());
+            h.assertValueEqual(restoredClaims.size(), 1, "component restores one claim at the original anchor");
+            h.assertTrue(restoredClaims.getFirst().maintenance().isOverdue(), "component restores overdue state");
             var claimOut = output(h);
             claim.writeData(claimOut);
             var legacy = claimOut.buildResult();
@@ -218,37 +225,24 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
-    public void takeoverClearsTrustAndRejectsSecondPayment(GameTestHelper h) {
+    public void directTakeoverRejectsSecondPayment(GameTestHelper h) {
         var original = GetOffMyLawn.CONFIG;
         var player = h.makeMockServerPlayerInLevel();
-        Claim target = null;
+        var target = claim(h, UUID.randomUUID(), h.absolutePos(BlockPos.ZERO));
+        var component = GetOffMyLawn.CLAIM.get(h.getLevel());
         try {
             GetOffMyLawn.CONFIG = new GOMLConfig();
             GetOffMyLawn.CONFIG.maintenance.put("makeshift", rule(1));
-            target = claim(h, UUID.randomUUID(), h.absolutePos(BlockPos.ZERO));
-            target.trust(UUID.randomUUID());
-            var saved = output(h);
-            target.writeData(saved);
-            var data = saved.buildResult();
-            var groups = new net.minecraft.nbt.ListTag();
-            groups.add(net.minecraft.nbt.StringTag.valueOf("missing:old_group"));
-            data.put("TrustedGroups", groups);
-            target = Claim.readData(h.getLevel().getServer(), input(h, data), 1);
-            target.internal_setWorld(h.getLevel().dimension().location());
-            GetOffMyLawn.CLAIM.get(h.getLevel()).add(target);
+            component.add(target);
             expire(target);
-            target.maintenance().setItem(0, new ItemStack(Items.EMERALD, 3));
-            player.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 2));
-            h.assertTrue(target.takeOver(player, net.minecraft.world.InteractionHand.MAIN_HAND) == null, "eligible takeover succeeds");
-            h.assertTrue(target.getOwners().equals(Set.of(player.getUUID())) && target.getTrusted().isEmpty(), "ownership replaced and trust cleared");
-            saved = output(h);
-            target.writeData(saved);
-            h.assertTrue(input(h, saved.buildResult()).listOrEmpty("TrustedGroups", com.mojang.serialization.Codec.STRING).isEmpty(), "unresolved group keys cleared");
-            h.assertValueEqual(target.maintenance().getItem(0).getCount(), 3, "old stock transferred");
-            h.assertTrue(target.takeOver(player, net.minecraft.world.InteractionHand.MAIN_HAND) != null, "second takeover fails");
-            h.assertValueEqual(player.getInventory().getItem(0).getCount(), 1, "one attributed payment only");
+            var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+            player.setItemInHand(hand, new ItemStack(Items.DIAMOND, 2));
+            h.assertTrue(target.takeOver(player, hand) == null, "first direct takeover succeeds");
+            h.assertValueEqual(player.getItemInHand(hand).getCount(), 1, "one valid payment remains for the second attempt");
+            h.assertTrue(target.takeOver(player, hand) != null, "second direct takeover is rejected");
+            h.assertValueEqual(player.getItemInHand(hand).getCount(), 1, "rejected takeover does not consume payment");
         } finally {
-            if (target != null) GetOffMyLawn.CLAIM.get(h.getLevel()).remove(target);
+            component.remove(target);
             player.discard();
             GetOffMyLawn.CONFIG = original;
         }
@@ -386,21 +380,25 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             h.assertValueEqual(target.maintenance().remainingTicks(), 2400L, "failed upgrade preserves timer");
             h.assertValueEqual(nextKit.getCount(), 1, "failed upgrade preserves kit");
             GetOffMyLawn.CLAIM.get(level).remove(blocker);
-            var bounds = new net.minecraft.world.phys.AABB(pos).inflate(3);
-            h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bounds).isEmpty(), "upgrade drops no stock");
-            level.destroyBlock(pos, true);
+            var bounds = new AABB(pos).inflate(3);
+            h.assertTrue(level.getEntitiesOfClass(ItemEntity.class, bounds).isEmpty(), "upgrade drops no stock");
+            h.assertTrue(level.destroyBlock(pos, true), "anchor block breaks");
+            h.assertTrue(target.maintenance().isEmpty() && target.isDestroyed(), "breaking the anchor destroys the claim and empties its stock");
+            h.assertTrue(ClaimUtils.getClaimsWithOrigin(level, pos).isEmpty(), "breaking the anchor removes the claim from the index");
+            h.assertValueEqual(droppedDiamonds(level, bounds), 7, "breaking the anchor drops the stored diamonds");
             target.destroy();
-            var count = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bounds).stream()
-                    .filter(x -> x.getItem().is(Items.DIAMOND)).mapToInt(x -> x.getItem().getCount()).sum();
-            h.assertValueEqual(count, 7, "genuine destruction drops exactly once");
-            h.assertTrue(target.maintenance().isEmpty() && target.isDestroyed(), "destroyed stock emptied");
-            h.assertTrue(ClaimUtils.getClaimsWithOrigin(level, pos).isEmpty(), "destroyed claim removed");
+            h.assertValueEqual(droppedDiamonds(level, bounds), 7, "repeated destruction does not drop the stock again");
         } finally {
             if (target != null) GetOffMyLawn.CLAIM.get(level).remove(target);
             level.removeBlock(pos, false);
             owner.discard(); GetOffMyLawn.CONFIG = original;
         }
         h.succeed();
+    }
+
+    private static int droppedDiamonds(ServerLevel level, AABB bounds) {
+        return level.getEntitiesOfClass(ItemEntity.class, bounds).stream()
+                .filter(entity -> entity.getItem().is(Items.DIAMOND)).mapToInt(entity -> entity.getItem().getCount()).sum();
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
@@ -577,12 +575,20 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
         try {
             GetOffMyLawn.CONFIG = new GOMLConfig();
             GetOffMyLawn.CONFIG.maintenance.put("makeshift", rule(1));
+            target.trust(UUID.randomUUID());
+            var saved = output(h);
+            target.writeData(saved);
+            var missingGroup = "missing:old_group";
+            saved.list(Claim.TRUSTED_GROUP_KEY, Codec.STRING).add(missingGroup);
+            target = Claim.readData(h.getLevel().getServer(), input(h, saved.buildResult()), 1);
+            target.internal_setWorld(h.getLevel().dimension().location());
             h.getLevel().setBlockAndUpdate(pos, target.getType().defaultBlockState());
             ((draylar.goml.block.entity.ClaimAnchorBlockEntity) h.getLevel().getBlockEntity(pos))
                     .setClaim(target, target.getClaimBox());
             component.add(target);
-            target.trust(UUID.randomUUID());
             expire(target);
+            var oldStock = new ItemStack(Items.EMERALD, 3);
+            target.maintenance().setItem(0, oldStock.copy());
             player.getInventory().setItem(1, new ItemStack(Items.DIAMOND, 4));
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 2));
             clickAnchor(h, player, pos, net.minecraft.world.InteractionHand.MAIN_HAND);
@@ -592,11 +598,20 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             h.assertValueEqual(player.getMainHandItem().getCount(), 2, "wrong held item untouched");
             player.closeContainer();
 
+            var beforePayment = output(h);
+            target.writeData(beforePayment);
+            h.assertTrue(input(h, beforePayment.buildResult()).listOrEmpty(Claim.TRUSTED_GROUP_KEY, Codec.STRING).contains(missingGroup),
+                    "claim still carries the unresolved group before payment");
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 3));
             var result = clickAnchor(h, player, pos, net.minecraft.world.InteractionHand.MAIN_HAND);
             h.assertTrue(result.consumesAction() && target.isProtectionActive(), "anchor click restores protection");
             h.assertValueEqual(player.getMainHandItem().getCount(), 2, "main-hand payment consumes exactly one");
             h.assertTrue(target.getOwners().equals(Set.of(player.getUUID())) && target.getTrusted().isEmpty(), "click transfers ownership and clears trust");
+            var afterPayment = output(h);
+            target.writeData(afterPayment);
+            h.assertTrue(input(h, afterPayment.buildResult()).listOrEmpty(Claim.TRUSTED_GROUP_KEY, Codec.STRING).isEmpty(),
+                    "click clears unresolved group trust from the saved claim");
+            h.assertTrue(ItemStack.matches(target.maintenance().getItem(0), oldStock), "click transfers the old owner's stored stock intact");
             h.assertValueEqual(target.maintenance().remainingTicks(), 1200L, "click starts the full interval");
             player.closeContainer();
             clickAnchor(h, player, pos, net.minecraft.world.InteractionHand.MAIN_HAND);
@@ -692,11 +707,16 @@ public class MaintenanceTests implements net.fabricmc.fabric.api.gametest.v1.Fab
             visitor.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 2));
             clickAnchor(h, visitor, pos, net.minecraft.world.InteractionHand.MAIN_HAND);
             h.assertTrue(target.isOwner(visitor) && target.isProtectionActive(), "payment establishes new owner and protection");
-            h.assertTrue(visitor.containerMenu != visitor.inventoryMenu, "successful payment opens maintenance inventory");
-            var claimedMenu = new ClaimMaintenanceGui(visitor, target);
-            h.assertTrue(claimedMenu.isOpen() && claimedMenu.getSlotRedirect(0).mayPickup(visitor), "new owner can open and use inventory");
+            var claimedMenu = visitor.containerMenu;
+            h.assertTrue(claimedMenu != visitor.inventoryMenu, "successful payment opens a menu");
+            var stock = claimedMenu.getSlot(0);
+            h.assertTrue(ItemStack.matches(stock.getItem(), new ItemStack(Items.STONE, 6)), "payment opens the maintenance inventory with the previous owner's stock");
+            h.assertTrue(stock.mayPickup(visitor), "new owner can withdraw from the opened inventory");
+            h.assertTrue(claimedMenu.getSlot(13).getItem().is(Items.EMERALD), "opened maintenance screen shows the configured payment item");
             var oldOwnerMenu = new ClaimMaintenanceGui(oldOwner, target);
             h.assertFalse(oldOwnerMenu.isOpen(), "previous owner cannot reopen reclaimed inventory");
+            target.openUi(visitor);
+            h.assertTrue(visitor.containerMenu.getSlot(3).getItem().is(Items.EMERALD), "maintenance entry matches the configured payment item");
         } finally {
             target.invalidateMenus(); component.remove(target); h.getLevel().removeBlock(pos, false);
             oldOwner.discard(); visitor.discard(); GetOffMyLawn.CONFIG = original;

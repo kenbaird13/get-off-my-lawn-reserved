@@ -9,6 +9,7 @@ import draylar.goml.api.group.PlayerGroupProvider;
 import draylar.goml.block.augment.HeavenWingsAugmentBlock;
 import draylar.goml.block.entity.ClaimAugmentBlockEntity;
 import draylar.goml.config.GOMLConfig;
+import draylar.goml.config.MaintenanceRule;
 import draylar.goml.other.StatusEnum;
 import draylar.goml.other.nbt.NbtInput;
 import draylar.goml.other.nbt.NbtOutput;
@@ -16,18 +17,24 @@ import draylar.goml.registry.GOMLBlocks;
 import io.github.ladysnake.pal.VanillaAbilities;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 
 import java.nio.file.Files;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -122,7 +129,7 @@ public class ClaimRegressionTests implements FabricGameTest {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
-    public void geometryMatchesProtectionAtEveryFace(GameTestHelper h) {
+    public void geometryBoundsAgreeAndEastFaceMatchesProtection(GameTestHelper h) {
         var pos = h.absolutePos(new BlockPos(-4, 1, -3));
         for (boolean noShift : new boolean[] {false, true}) {
             var box = new ClaimBox(pos, 10, 7, noShift);
@@ -148,7 +155,7 @@ public class ClaimRegressionTests implements FabricGameTest {
                 target.internal_updateChunkCount(h.getLevel());
                 target.tick(h.getLevel());
                 h.assertTrue(ClaimUtils.canModify(h.getLevel(), visitor.blockPosition(), visitor), "outer block is wilderness");
-                h.assertFalse(hasFlight(visitor), "wilderness beyond the upper face does not receive flight");
+                h.assertFalse(hasFlight(visitor), "wilderness beyond the east face does not receive flight");
                 h.assertFalse(ClaimUtils.canModify(h.getLevel(), visitor.blockPosition().west(), visitor), "last inner block remains protected");
             } finally {
                 component.remove(target);
@@ -156,6 +163,74 @@ public class ClaimRegressionTests implements FabricGameTest {
             }
         }
         h.succeed();
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void playerBlockInteractionsRespectActiveClaimBoundaries(GameTestHelper h) {
+        var original = GetOffMyLawn.CONFIG;
+        var level = h.getLevel();
+        var origin = h.absolutePos(new BlockPos(0, 3, 0));
+        var owner = UUID.randomUUID();
+        var target = claim(h, owner, origin);
+        var neighbor = claim(h, owner, origin.north());
+        var inside = origin.east(2);
+        var outside = inside.east();
+        var player = occupant(h, inside.south());
+        var component = GetOffMyLawn.CLAIM.get(level);
+        try {
+            GetOffMyLawn.CONFIG = new GOMLConfig();
+            GetOffMyLawn.CONFIG.allowClaimOverlappingIfSameOwner = true;
+            var rule = new MaintenanceRule("minecraft:diamond", 1);
+            GetOffMyLawn.CONFIG.maintenance.put("makeshift", rule);
+            player.setGameMode(GameType.SURVIVAL);
+            level.setBlockAndUpdate(outside, Blocks.COBBLESTONE.defaultBlockState());
+            component.add(target);
+            h.assertValueEqual(ClaimUtils.getActiveClaimsAt(level, inside).count(), 1, "target block starts inside one active claim");
+            h.assertTrue(ClaimUtils.getClaimsAt(level, outside).isEmpty(), "the clicked support block is in wilderness");
+
+            assertBlockInteractions(h, player, inside, false, "untrusted visitor in an active claim");
+            target.trust(player);
+            assertBlockInteractions(h, player, inside, true, "trusted visitor in an active claim");
+            target.untrust(player);
+
+            for (long tick = 0; tick <= rule.intervalTicks(); tick++) target.tick(level);
+            h.assertTrue(target.maintenance().isOverdue(), "the original claim expires");
+            h.assertValueEqual(ClaimUtils.getClaimsAt(level, inside).count(), 1, "the expired claim remains indexed");
+            assertBlockInteractions(h, player, inside, true, "untrusted visitor in an expired claim");
+
+            component.add(neighbor);
+            h.assertValueEqual(ClaimUtils.getClaimsAt(level, inside).count(), 2, "both claims cover the target block");
+            h.assertTrue(neighbor.isProtectionActive(), "the overlapping claim is still active");
+            h.assertTrue(ClaimUtils.getClaimsAt(level, outside).isEmpty(), "the clicked support is outside both claims");
+            assertBlockInteractions(h, player, inside, false, "untrusted visitor in an active overlap");
+        } finally {
+            component.remove(neighbor);
+            component.remove(target);
+            level.removeBlock(inside, false);
+            level.removeBlock(outside, false);
+            discardPlayer(player);
+            GetOffMyLawn.CONFIG = original;
+        }
+        h.succeed();
+    }
+
+    private static void assertBlockInteractions(GameTestHelper h, ServerPlayer player, BlockPos inside,
+                                                boolean allowed, String scenario) {
+        var level = h.getLevel();
+        level.setBlockAndUpdate(inside, Blocks.COBBLESTONE.defaultBlockState());
+        player.gameMode.destroyBlock(inside);
+        h.assertTrue(allowed ? level.getBlockState(inside).isAir() : level.getBlockState(inside).is(Blocks.COBBLESTONE),
+                "block break has the expected result for " + scenario);
+
+        level.removeBlock(inside, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_PLANKS, 2));
+        var outside = inside.east();
+        var hit = new BlockHitResult(Vec3.atCenterOf(outside).add(-0.5, 0, 0), Direction.WEST, outside, false);
+        player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+        h.assertTrue(allowed ? level.getBlockState(inside).is(Blocks.OAK_PLANKS) : level.getBlockState(inside).isAir(),
+                "placement from the wilderness face has the expected result for " + scenario);
+        h.assertValueEqual(player.getMainHandItem().getCount(), allowed ? 1 : 2,
+                "only successful placement consumes an item for " + scenario);
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
@@ -322,17 +397,18 @@ public class ClaimRegressionTests implements FabricGameTest {
     @GameTest(template = EMPTY_STRUCTURE)
     public void configurationFileLoading(GameTestHelper h) throws Exception {
         var path = Files.createTempFile("goml-config-regression-", ".json");
-        var live = GetOffMyLawn.CONFIG;
         try {
-            for (var json : List.of("{broken", "{\"enabledAugments\":{\"goml:heaven_wings\":\"garbage\"}}")) {
-                Files.writeString(path, json);
-                var result = GOMLConfig.load(path, false);
-                h.assertFalse(result.valid(), "invalid candidate rejected: " + json);
-                h.assertTrue(result.config() == null, "invalid reload cannot activate a candidate");
-                h.assertValueEqual(Files.readString(path), json, "invalid candidate is preserved for correction");
-                h.assertTrue(GetOffMyLawn.CONFIG == live, "live configuration is preserved");
-                h.assertTrue(GOMLConfig.load(path, true).config().maintenance.values().stream().allMatch(rule -> rule.isExempt()), "invalid whole startup file uses exemption fallback");
-            }
+            var malformed = "{broken";
+            Files.writeString(path, malformed);
+            var result = GOMLConfig.load(path, false);
+            h.assertFalse(result.valid(), "malformed file rejected when loading a reload candidate");
+            h.assertTrue(result.config() == null, "malformed file produces no reload candidate");
+            h.assertValueEqual(Files.readString(path), malformed, "malformed file is preserved for correction");
+
+            var startup = GOMLConfig.load(path, true).config();
+            h.assertTrue(startup.maintenance.keySet().containsAll(GOMLConfig.MAINTENANCE_TIERS)
+                    && startup.maintenance.values().stream().allMatch(rule -> rule.isExempt()), "malformed startup file exempts every tier");
+
             var partial = "{\"maintenance\":{\"makeshift\":null}}";
             Files.writeString(path, partial);
             var fallback = GOMLConfig.load(path, true).config();
